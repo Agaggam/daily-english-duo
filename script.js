@@ -148,7 +148,7 @@
     try {
       if (pid) window.localStorage.setItem(SESSION_KEY, pid);
       else window.localStorage.removeItem(SESSION_KEY);
-    } catch (e) {}
+    } catch (e) { }
   }
 
   function openAuthScreen() {
@@ -214,7 +214,7 @@
     try {
       const raw = window.localStorage.getItem(SYNC_CFG_KEY);
       if (raw) localCfg = JSON.parse(raw);
-    } catch (e) {}
+    } catch (e) { }
     return {
       url: (fileCfg.url || localCfg.url || '').trim(),
       anonKey: (fileCfg.anonKey || localCfg.anonKey || '').trim(),
@@ -230,7 +230,7 @@
         anonKey: (cfg.anonKey || '').trim(),
         roomId: (cfg.roomId || 'fadil-nana-duo').trim() || 'fadil-nana-duo'
       }));
-    } catch (e) {}
+    } catch (e) { }
   }
 
   function updateSyncPill() {
@@ -281,7 +281,7 @@
     }
     try {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-    } catch (e) {}
+    } catch (e) { }
     cloud.lastSyncAt = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
     render();
     showToast('Progres Fadil & Nana tersinkronisasi secara real-time.', 'success');
@@ -327,7 +327,7 @@
   async function initSupabaseSync(showFeedback) {
     const cfg = getSyncConfig();
     if (cloud.channel && cloud.client) {
-      try { cloud.client.removeChannel(cloud.channel); } catch (e) {}
+      try { cloud.client.removeChannel(cloud.channel); } catch (e) { }
       cloud.channel = null;
     }
     cloud.client = null;
@@ -708,7 +708,7 @@
 
   function stopMicRecognition() {
     if (activeRecognizer) {
-      try { activeRecognizer.stop(); } catch (e) {}
+      try { activeRecognizer.stop(); } catch (e) { }
       activeRecognizer = null;
     }
     ui.speechActiveKey = null;
@@ -978,7 +978,7 @@
       : 'Semua review terkendali — jadwal berikutnya Day ' + (state.currentDay + 1);
 
     const recentHistory = [...p1.completedDays.map(d => ({ who: p1.name, cls: 'badge-p1', day: d })),
-      ...p2.completedDays.map(d => ({ who: p2.name, cls: 'badge-p2', day: d }))]
+    ...p2.completedDays.map(d => ({ who: p2.name, cls: 'badge-p2', day: d }))]
       .sort((a, b) => b.day - a.day)
       .slice(0, 6);
 
@@ -1043,15 +1043,15 @@
             ` : `
               <div class="step-list">
                 ${recentHistory.map(h => {
-                  const dd = getDayData(h.day);
-                  return `<div class="step-row">
+      const dd = getDayData(h.day);
+      return `<div class="step-row">
                     <div>
                       <span class="badge ${h.cls}">${esc(h.who)}</span>
                       <strong style="margin-left:8px;">Day ${h.day}: ${esc(dd.theme)}</strong>
                     </div>
                     <button class="btn btn-secondary btn-sm" data-action="open-day" data-day="${h.day}">Buka Materi</button>
                   </div>`;
-                }).join('')}
+    }).join('')}
               </div>
             `}
           </div>
@@ -1066,18 +1066,18 @@
             </div>
             <div class="step-list">
               ${['p1', 'p2'].map(pid => {
-                const l = state.learners[pid];
-                const due = getDueReviewWords(l);
-                return `<div class="step-row">
+      const l = state.learners[pid];
+      const due = getDueReviewWords(l);
+      return `<div class="step-row">
                   <div>
                     <span class="badge ${pid === 'p1' ? 'badge-p1' : 'badge-p2'}">${esc(l.name)}</span>
                     <div class="card-sub" style="margin-top:4px;">${due.length > 0 ? `${due.length} kosakata prioritas siap diulang` : 'Belum ada kosakata jatuh tempo review'}</div>
                   </div>
                   ${pid === state.activeLearner
-                    ? `<button class="btn btn-secondary btn-sm" data-action="go-view" data-view="review">Mulai Review</button>`
-                    : `<span class="badge badge-neutral">Akun ${esc(l.name)}</span>`}
+          ? `<button class="btn btn-secondary btn-sm" data-action="go-view" data-view="review">Mulai Review</button>`
+          : `<span class="badge badge-neutral">Akun ${esc(l.name)}</span>`}
                 </div>`;
-              }).join('')}
+    }).join('')}
             </div>
           </div>
         </div>
@@ -1099,7 +1099,7 @@
           </span>
         </div>
 
-        <div class="grid-3" style="margin-bottom:14px;">
+        <div class="grid-3-compact" style="margin-bottom:14px;">
           <div>
             <div class="stat-label">Dipelajari</div>
             <div style="font-size:1.25rem;font-weight:800;">${stats.learned}</div>
@@ -1156,11 +1156,11 @@
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
               <select class="select" id="daySelector" style="width:auto;min-width:200px;">
                 ${allDays.map(d => {
-                  const locked = d.day > state.currentDay;
-                  return `<option value="${d.day}" ${d.day === state.viewingDay ? 'selected' : ''} ${locked ? 'disabled' : ''}>
+      const locked = d.day > state.currentDay;
+      return `<option value="${d.day}" ${d.day === state.viewingDay ? 'selected' : ''} ${locked ? 'disabled' : ''}>
                     Day ${d.day}: ${esc(d.theme)} ${locked ? '(Terkunci)' : (d.day < state.currentDay ? 'Selesai' : '(Aktif)')}
                   </option>`;
-                }).join('')}
+    }).join('')}
               </select>
             </div>
           </div>
@@ -1227,10 +1227,10 @@
           <div style="margin-top:18px;padding-top:16px;border-top:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
             <div class="card-sub">
               ${isCurrentDay
-                ? (readyNext
-                  ? `${ICONS.check} Syarat terpenuhi! Tekan <strong>Next Day</strong> untuk memuat materi baru Day ${state.currentDay + 1}.`
-                  : `Selesaikan langkah <strong>1 (Kosakata)</strong> dan <strong>4 (Mini Quiz)</strong> untuk membuka tombol Next Day.`)
-                : `Anda sedang melihat arsip Day ${dayData.day}. Kembali ke Day ${state.currentDay} untuk melanjutkan progres.`}
+        ? (readyNext
+          ? `${ICONS.check} Syarat terpenuhi! Tekan <strong>Next Day</strong> untuk memuat materi baru Day ${state.currentDay + 1}.`
+          : `Selesaikan langkah <strong>1 (Kosakata)</strong> dan <strong>4 (Mini Quiz)</strong> untuk membuka tombol Next Day.`)
+        : `Anda sedang melihat arsip Day ${dayData.day}. Kembali ke Day ${state.currentDay} untuk melanjutkan progres.`}
             </div>
             <div style="display:flex;gap:10px;flex-wrap:wrap;">
               ${!isCurrentDay ? `<button class="btn btn-secondary" data-action="open-day" data-day="${state.currentDay}">Kembali ke Day ${state.currentDay}</button>` : ''}
@@ -1450,9 +1450,9 @@
           </div>
           <div class="dialogue-box">
             ${pack.dialogue.map(line => {
-              const isP1 = line.speaker === 1;
-              const name = isP1 ? state.learners.p1.name : state.learners.p2.name;
-              return `
+      const isP1 = line.speaker === 1;
+      const name = isP1 ? state.learners.p1.name : state.learners.p2.name;
+      return `
                 <div class="bubble ${isP1 ? 'p1' : 'p2'}">
                   <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
                     <div class="bubble-speaker">${esc(name)}</div>
@@ -1462,7 +1462,7 @@
                   <div style="font-size:0.83rem;color:var(--text-muted);margin-top:3px;">${esc(line.id)}</div>
                 </div>
               `;
-            }).join('')}
+    }).join('')}
           </div>
         </div>
       </div>
@@ -1600,14 +1600,14 @@
               </div>
               <div class="answer-tray" id="orderTray">
                 ${ui.practiceOrderSelected.length
-                  ? ui.practiceOrderSelected.map((idx, pos) => `<button class="word-chip" data-action="order-remove" data-pos="${pos}">${esc(q.words[idx])}</button>`).join('')
-                  : '<span class="card-sub">Klik kata di bawah secara berurutan untuk menyusun kalimat...</span>'}
+              ? ui.practiceOrderSelected.map((idx, pos) => `<button class="word-chip" data-action="order-remove" data-pos="${pos}">${esc(q.words[idx])}</button>`).join('')
+              : '<span class="card-sub">Klik kata di bawah secara berurutan untuk menyusun kalimat...</span>'}
               </div>
               <div class="word-chips">
                 ${q.words.map((w, idx) => {
-                  const used = ui.practiceOrderSelected.includes(idx);
-                  return `<button class="word-chip ${used ? 'used' : ''}" data-action="order-add" data-idx="${idx}" ${used || ui.practiceFeedback ? 'disabled' : ''}>${esc(w)}</button>`;
-                }).join('')}
+                const used = ui.practiceOrderSelected.includes(idx);
+                return `<button class="word-chip ${used ? 'used' : ''}" data-action="order-add" data-idx="${idx}" ${used || ui.practiceFeedback ? 'disabled' : ''}>${esc(w)}</button>`;
+              }).join('')}
               </div>
               <div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap;">
                 <button class="btn btn-primary btn-sm" data-action="order-check" data-answer="${esc(q.answer)}" data-exp="${esc(q.explanation)}" ${ui.practiceFeedback ? 'disabled' : ''}>Periksa Jawaban</button>
@@ -2091,8 +2091,8 @@
               <h2 style="font-size:1.5rem;font-weight:800;margin-top:6px;">Skor: ${scorePct}% (${qs.correctCount} Benar · ${wrongCount} Salah)</h2>
               <p class="card-sub">
                 ${qs.missedWords.length
-                  ? `Rekomendasi materi yang perlu diulang: <strong>${esc(qs.missedWords.join(', '))}</strong> (otomatis dimasukkan ke antrean Review SRS).`
-                  : 'Luar biasa! Tidak ada kosakata yang terlewat pada sesi ini.'}
+          ? `Rekomendasi materi yang perlu diulang: <strong>${esc(qs.missedWords.join(', '))}</strong> (otomatis dimasukkan ke antrean Review SRS).`
+          : 'Luar biasa! Tidak ada kosakata yang terlewat pada sesi ini.'}
               </p>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
@@ -2120,9 +2120,9 @@
         ${resultBanner}
 
         ${qs.questions.map((q, idx) => {
-          const userAns = qs.answers[q.id] || '';
-          const isRight = qs.submitted && qs.evalResults && qs.evalResults[q.id];
-          return `
+      const userAns = qs.answers[q.id] || '';
+      const isRight = qs.submitted && qs.evalResults && qs.evalResults[q.id];
+      return `
             <div class="card">
               <div style="margin-bottom:8px;">
                 <span class="badge badge-neutral">Soal ${idx + 1} · ${esc(q.label)}</span>
@@ -2132,27 +2132,27 @@
               ${q.type === 'mc' ? `
                 <div class="option-list">
                   ${q.options.map(opt => {
-                    let cls = '';
-                    if (qs.submitted) {
-                      if (opt === q.answer) cls = 'correct';
-                      else if (opt === userAns && opt !== q.answer) cls = 'wrong';
-                    } else if (opt === userAns) {
-                      cls = 'selected';
-                    }
-                    return `<button class="option-btn ${cls}" data-action="quiz-pick" data-qid="${q.id}" data-val="${esc(opt)}" ${qs.submitted ? 'disabled' : ''}>${esc(opt)}</button>`;
-                  }).join('')}
+        let cls = '';
+        if (qs.submitted) {
+          if (opt === q.answer) cls = 'correct';
+          else if (opt === userAns && opt !== q.answer) cls = 'wrong';
+        } else if (opt === userAns) {
+          cls = 'selected';
+        }
+        return `<button class="option-btn ${cls}" data-action="quiz-pick" data-qid="${q.id}" data-val="${esc(opt)}" ${qs.submitted ? 'disabled' : ''}>${esc(opt)}</button>`;
+      }).join('')}
                 </div>
               ` : q.type === 'order' ? `
                 <div class="answer-tray">
                   ${qs.orderPicked.length
-                    ? qs.orderPicked.map((wi, pos) => `<button class="word-chip" data-action="quiz-order-remove" data-pos="${pos}" ${qs.submitted ? 'disabled' : ''}>${esc(q.words[wi])}</button>`).join('')
-                    : '<span class="card-sub">Klik kata di bawah untuk menyusun kalimat...</span>'}
+            ? qs.orderPicked.map((wi, pos) => `<button class="word-chip" data-action="quiz-order-remove" data-pos="${pos}" ${qs.submitted ? 'disabled' : ''}>${esc(q.words[wi])}</button>`).join('')
+            : '<span class="card-sub">Klik kata di bawah untuk menyusun kalimat...</span>'}
                 </div>
                 <div class="word-chips">
                   ${q.words.map((w, wi) => {
-                    const used = qs.orderPicked.includes(wi);
-                    return `<button class="word-chip ${used ? 'used' : ''}" data-action="quiz-order-add" data-wi="${wi}" ${used || qs.submitted ? 'disabled' : ''}>${esc(w)}</button>`;
-                  }).join('')}
+              const used = qs.orderPicked.includes(wi);
+              return `<button class="word-chip ${used ? 'used' : ''}" data-action="quiz-order-add" data-wi="${wi}" ${used || qs.submitted ? 'disabled' : ''}>${esc(w)}</button>`;
+            }).join('')}
                 </div>
               ` : `
                 <input type="text" class="input" data-quiz-text="${q.id}" value="${esc(userAns)}" placeholder="Ketik jawaban bahasa Inggris..." ${qs.submitted ? 'disabled' : ''} />
@@ -2165,7 +2165,7 @@
               ` : ''}
             </div>
           `;
-        }).join('')}
+    }).join('')}
 
         ${!qs.submitted ? `
           <div style="display:flex;justify-content:flex-end;">
@@ -2259,22 +2259,22 @@
         ` : ''}
 
         ${ev.questions.map((q, idx) => {
-          const val = ev.answers[q.id] || '';
-          const ok = ev.submitted && ev.results && ev.results[q.id];
-          return `
+      const val = ev.answers[q.id] || '';
+      const ok = ev.submitted && ev.results && ev.results[q.id];
+      return `
             <div class="card">
               <span class="badge badge-neutral">Bagian ${idx + 1}: ${esc(q.area)}</span>
               <h3 class="card-title" style="margin-top:6px;">${esc(q.prompt)}</h3>
               ${q.type === 'mc' ? `
                 <div class="option-list">
                   ${q.options.map(opt => {
-                    let cls = '';
-                    if (ev.submitted) {
-                      if (opt === q.answer) cls = 'correct';
-                      else if (opt === val && opt !== q.answer) cls = 'wrong';
-                    } else if (opt === val) cls = 'selected';
-                    return `<button class="option-btn ${cls}" data-action="eval-pick" data-qid="${q.id}" data-val="${esc(opt)}" ${ev.submitted ? 'disabled' : ''}>${esc(opt)}</button>`;
-                  }).join('')}
+        let cls = '';
+        if (ev.submitted) {
+          if (opt === q.answer) cls = 'correct';
+          else if (opt === val && opt !== q.answer) cls = 'wrong';
+        } else if (opt === val) cls = 'selected';
+        return `<button class="option-btn ${cls}" data-action="eval-pick" data-qid="${q.id}" data-val="${esc(opt)}" ${ev.submitted ? 'disabled' : ''}>${esc(opt)}</button>`;
+      }).join('')}
                 </div>
               ` : `
                 <input type="text" class="input" style="margin-top:10px;" data-eval-text="${q.id}" value="${esc(val)}" placeholder="Ketik terjemahan bahasa Inggris..." ${ev.submitted ? 'disabled' : ''} />
@@ -2286,7 +2286,7 @@
               ` : ''}
             </div>
           `;
-        }).join('')}
+    }).join('')}
 
         ${!ev.submitted ? `
           <div style="display:flex;justify-content:flex-end;">
@@ -2391,15 +2391,15 @@
     const labels = daysSet.size ? [...daysSet].sort((a, b) => a - b).map(d => 'Day ' + d) : ['Day 1'];
     const p1Data = daysSet.size
       ? [...daysSet].sort((a, b) => a - b).map(d => {
-          const found = p1.quizHistory.filter(q => q.day === d);
-          return found.length ? found[found.length - 1].score : null;
-        })
+        const found = p1.quizHistory.filter(q => q.day === d);
+        return found.length ? found[found.length - 1].score : null;
+      })
       : [0];
     const p2Data = daysSet.size
       ? [...daysSet].sort((a, b) => a - b).map(d => {
-          const found = p2.quizHistory.filter(q => q.day === d);
-          return found.length ? found[found.length - 1].score : null;
-        })
+        const found = p2.quizHistory.filter(q => q.day === d);
+        return found.length ? found[found.length - 1].score : null;
+      })
       : [0];
 
     const styles = getComputedStyle(document.documentElement);
@@ -2587,12 +2587,54 @@
   }
 
   // ==================== EVENT HANDLERS ====================
+  const SIDEBAR_COLLAPSE_KEY = 'daily_english_duo_sidebar_collapsed_v1';
+
+  function updateHamburgerAria() {
+    const toggleBtn = document.getElementById('menuToggle');
+    if (!toggleBtn) return;
+    const isMobile = window.innerWidth <= 960;
+    const isOpen = isMobile
+      ? document.getElementById('sidebar').classList.contains('open')
+      : !document.body.classList.contains('sidebar-collapsed');
+    toggleBtn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+  }
+
   function closeMobileSidebar() {
     document.getElementById('sidebar').classList.remove('open');
     document.getElementById('sidebarOverlay').classList.remove('open');
+    document.body.classList.remove('drawer-open');
+    updateHamburgerAria();
+  }
+
+  function initDesktopSidebarState() {
+    try {
+      if (window.localStorage.getItem(SIDEBAR_COLLAPSE_KEY) === '1') {
+        document.body.classList.add('sidebar-collapsed');
+      }
+    } catch (e) {}
+    updateHamburgerAria();
+  }
+
+  function toggleNavigationPanel() {
+    if (window.innerWidth <= 960) {
+      const sidebar = document.getElementById('sidebar');
+      const overlay = document.getElementById('sidebarOverlay');
+      const willOpen = !sidebar.classList.contains('open');
+      sidebar.classList.toggle('open', willOpen);
+      overlay.classList.toggle('open', willOpen);
+      document.body.classList.toggle('drawer-open', willOpen);
+    } else {
+      const collapsed = document.body.classList.toggle('sidebar-collapsed');
+      try {
+        window.localStorage.setItem(SIDEBAR_COLLAPSE_KEY, collapsed ? '1' : '0');
+      } catch (e) {}
+    }
+    updateHamburgerAria();
   }
 
   function setupEvents() {
+    initDesktopSidebarState();
+
     // Sidebar navigation
     document.getElementById('navList').addEventListener('click', e => {
       const btn = e.target.closest('.nav-btn');
@@ -2603,12 +2645,23 @@
       render();
     });
 
-    // Mobile drawer
-    document.getElementById('menuToggle').addEventListener('click', () => {
-      document.getElementById('sidebar').classList.toggle('open');
-      document.getElementById('sidebarOverlay').classList.toggle('open');
-    });
+    // Hamburger menu & mobile drawer
+    document.getElementById('menuToggle').addEventListener('click', toggleNavigationPanel);
     document.getElementById('sidebarOverlay').addEventListener('click', closeMobileSidebar);
+    const sidebarCloseBtn = document.getElementById('sidebarCloseBtn');
+    if (sidebarCloseBtn) sidebarCloseBtn.addEventListener('click', closeMobileSidebar);
+    window.addEventListener('keydown', e => {
+      if (e.key === 'Escape' && document.body.classList.contains('drawer-open')) {
+        closeMobileSidebar();
+      }
+    });
+    window.addEventListener('resize', () => {
+      if (window.innerWidth > 960 && document.body.classList.contains('drawer-open')) {
+        closeMobileSidebar();
+      } else {
+        updateHamburgerAria();
+      }
+    });
 
     // Dark / Light Mode toggle
     const themeToggleBtn = document.getElementById('themeToggleBtn');
@@ -3214,7 +3267,7 @@
     try {
       const saved = window.localStorage.getItem(COLOR_MODE_KEY);
       if (saved === 'dark' || saved === 'light') return saved;
-    } catch (e) {}
+    } catch (e) { }
     return (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light';
   }
 
@@ -3223,7 +3276,7 @@
     document.documentElement.setAttribute('data-color-mode', m);
     try {
       window.localStorage.setItem(COLOR_MODE_KEY, m);
-    } catch (e) {}
+    } catch (e) { }
     const nextTitle = m === 'dark' ? 'Ganti ke Light Mode' : 'Ganti ke Dark Mode';
     const topBtn = document.getElementById('themeToggleBtn');
     if (topBtn) topBtn.title = nextTitle;

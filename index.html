@@ -18,7 +18,7 @@
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="style.css?v=1.4" />
+  <link rel="stylesheet" href="style.css?v=1.5" />
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.1/dist/umd/supabase.min.js"></script>
 </head>
@@ -32,10 +32,13 @@
         <div class="brand-icon" aria-hidden="true">
           <svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
         </div>
-        <div>
+        <div class="brand-text">
           <div class="brand-title">Daily English Duo</div>
           <div class="brand-sub">American English · 2 Peserta</div>
         </div>
+        <button class="sidebar-close-btn" id="sidebarCloseBtn" type="button" aria-label="Tutup Menu" title="Tutup Menu">
+          <svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
       </div>
 
       <ul class="nav-list" id="navList">
@@ -62,8 +65,12 @@
     <div class="main-area">
       <header class="topbar">
         <div class="topbar-left">
-          <button class="menu-toggle" id="menuToggle" aria-label="Buka Menu">
-            <svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+          <button class="menu-toggle" id="menuToggle" type="button" aria-label="Buka atau Tutup Menu Navigasi" aria-expanded="true" aria-controls="sidebar" title="Toggle Menu Navigasi">
+            <span class="hamburger-lines" aria-hidden="true">
+              <span></span>
+              <span></span>
+              <span></span>
+            </span>
           </button>
           <div class="page-title-wrap">
             <h1 id="pageTitle">Dashboard</h1>
@@ -147,8 +154,8 @@
 
   <div class="toast-container" id="toastContainer"></div>
 
-  <script src="config.js?v=1.4"></script>
-  <script src="data.js?v=1.4"></script>
-  <script src="script.js?v=1.4"></script>
+  <script src="config.js?v=1.5"></script>
+  <script src="data.js?v=1.5"></script>
+  <script src="script.js?v=1.5"></script>
 </body>
 </html>
