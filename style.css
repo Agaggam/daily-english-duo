@@ -252,8 +252,6 @@ button {
 
 /* ==================== APP SHELL ==================== */
 .app-shell {
-  position: relative;
-  z-index: 1;
   display: flex;
   min-height: 100vh;
 }
@@ -269,7 +267,7 @@ button {
   top: 0;
   left: 0;
   bottom: 0;
-  z-index: 40;
+  z-index: 60;
   transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.3s ease, border-color 0.3s ease;
 }
 
@@ -438,6 +436,8 @@ button {
 
 /* ==================== MAIN AREA & TOPBAR ==================== */
 .main-area {
+  position: relative;
+  z-index: 1;
   flex: 1;
   margin-left: var(--sidebar-w);
   display: flex;
@@ -1456,7 +1456,7 @@ tbody tr:hover {
   background: var(--backdrop);
   -webkit-backdrop-filter: blur(3px);
   backdrop-filter: blur(3px);
-  z-index: 35;
+  z-index: 50;
 }
 
 .sidebar-overlay.open {
