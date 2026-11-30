@@ -1,14 +1,3 @@
-/* Daily English Duo — Main Application Logic
- * Features:
- * - Strict Non-Repetition Daily Material Engine & Global Deduplication Guard
- * - Two Independent Learners (Orang 1 & Orang 2) with Turn-Based Practice & Conversation
- * - Spaced Repetition System (1, 3, 7, 14, 30 days) separated from New Material
- * - Mini Quiz, Weekly Evaluation (every 7 days), Evaluation-Based Level Up
- * - LocalStorage Persistence (try/catch safe) + Export / Import / Reset Modal
- * - Web Speech API (American English en-US)
- * - Chart.js Progress Visualizations
- */
-
 (function () {
   'use strict';
 
@@ -22,6 +11,7 @@
     alert: '<svg class="icon-svg-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>',
     download: '<svg class="icon-svg-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>',
     upload: '<svg class="icon-svg-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>',
+    cloud: '<svg class="icon-svg-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/></svg>',
     trash: '<svg class="icon-svg-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>'
   };
 
@@ -119,12 +109,208 @@
     }
   }
 
-  function saveState() {
+  const SYNC_CFG_KEY = 'daily_english_duo_sync_cfg_v1';
+  const CLIENT_ID = 'c_' + Math.random().toString(36).slice(2, 10);
+  const cloud = {
+    client: null,
+    channel: null,
+    status: 'offline', // 'offline' | 'syncing' | 'online' | 'error'
+    statusText: 'Lokal',
+    pushTimer: null,
+    lastSyncAt: null
+  };
+
+  function getSyncConfig() {
+    const fileCfg = (window.SUPABASE_CONFIG && typeof window.SUPABASE_CONFIG === 'object') ? window.SUPABASE_CONFIG : {};
+    let localCfg = {};
+    try {
+      const raw = window.localStorage.getItem(SYNC_CFG_KEY);
+      if (raw) localCfg = JSON.parse(raw);
+    } catch (e) {}
+    return {
+      url: (fileCfg.url || localCfg.url || '').trim(),
+      anonKey: (fileCfg.anonKey || localCfg.anonKey || '').trim(),
+      roomId: (fileCfg.roomId || localCfg.roomId || 'fadil-nana-duo').trim() || 'fadil-nana-duo',
+      fromFile: Boolean(fileCfg.url && fileCfg.anonKey)
+    };
+  }
+
+  function saveLocalSyncConfig(cfg) {
+    try {
+      window.localStorage.setItem(SYNC_CFG_KEY, JSON.stringify({
+        url: (cfg.url || '').trim(),
+        anonKey: (cfg.anonKey || '').trim(),
+        roomId: (cfg.roomId || 'fadil-nana-duo').trim() || 'fadil-nana-duo'
+      }));
+    } catch (e) {}
+  }
+
+  function updateSyncPill() {
+    const el = document.getElementById('syncStatusPill');
+    if (!el) return;
+    el.className = 'sync-pill ' + cloud.status;
+    el.innerHTML = `${ICONS.cloud} ${esc(cloud.statusText)}`;
+  }
+
+  function buildSharedPayload() {
+    return {
+      currentDay: state.currentDay,
+      learners: state.learners,
+      customDays: state.customDays,
+      _lastClientId: CLIENT_ID,
+      _updatedAt: Date.now()
+    };
+  }
+
+  function applyRemoteState(remote) {
+    if (!remote || typeof remote !== 'object') return;
+    if (remote._lastClientId === CLIENT_ID) return;
+    const base = createDefaultState();
+    if (typeof remote.currentDay === 'number' && remote.currentDay >= 1) {
+      state.currentDay = remote.currentDay;
+      if (state.viewingDay > state.currentDay) state.viewingDay = state.currentDay;
+    }
+    if (remote.learners) {
+      state.learners = {
+        p1: { ...base.learners.p1, ...(remote.learners.p1 || {}) },
+        p2: { ...base.learners.p2, ...(remote.learners.p2 || {}) }
+      };
+    }
+    if (Array.isArray(remote.customDays)) {
+      state.customDays = remote.customDays;
+    }
+    try {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    } catch (e) {}
+    cloud.lastSyncAt = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    render();
+    showToast('Progres Fadil & Nana tersinkronisasi secara real-time.', 'success');
+  }
+
+  async function pushStateToCloud() {
+    const cfg = getSyncConfig();
+    if (!cloud.client || !cfg.url || !cfg.anonKey) return;
+    try {
+      const payload = buildSharedPayload();
+      const { error } = await cloud.client
+        .from('duo_state')
+        .upsert({
+          room_id: cfg.roomId,
+          state: payload,
+          updated_at: new Date().toISOString()
+        }, { onConflict: 'room_id' });
+      if (error) {
+        cloud.status = 'error';
+        cloud.statusText = 'Gagal Sync';
+        updateSyncPill();
+      } else {
+        cloud.status = 'online';
+        cloud.statusText = 'Realtime Aktif';
+        cloud.lastSyncAt = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+        updateSyncPill();
+      }
+    } catch (e) {
+      cloud.status = 'error';
+      cloud.statusText = 'Offline';
+      updateSyncPill();
+    }
+  }
+
+  function scheduleCloudPush() {
+    if (!cloud.client) return;
+    if (cloud.pushTimer) clearTimeout(cloud.pushTimer);
+    cloud.pushTimer = setTimeout(() => {
+      pushStateToCloud();
+    }, 350);
+  }
+
+  async function initSupabaseSync(showFeedback) {
+    const cfg = getSyncConfig();
+    if (cloud.channel && cloud.client) {
+      try { cloud.client.removeChannel(cloud.channel); } catch (e) {}
+      cloud.channel = null;
+    }
+    cloud.client = null;
+
+    if (!cfg.url || !cfg.anonKey) {
+      cloud.status = 'offline';
+      cloud.statusText = 'Lokal';
+      updateSyncPill();
+      return;
+    }
+    if (!window.supabase || typeof window.supabase.createClient !== 'function') {
+      cloud.status = 'error';
+      cloud.statusText = 'SDK Offline';
+      updateSyncPill();
+      if (showFeedback) showToast('Library Supabase belum termuat (cek koneksi internet).', 'error');
+      return;
+    }
+
+    cloud.status = 'syncing';
+    cloud.statusText = 'Menyambungkan...';
+    updateSyncPill();
+
+    try {
+      cloud.client = window.supabase.createClient(cfg.url, cfg.anonKey);
+      const { data, error } = await cloud.client
+        .from('duo_state')
+        .select('state, updated_at')
+        .eq('room_id', cfg.roomId)
+        .maybeSingle();
+
+      if (error) {
+        cloud.status = 'error';
+        cloud.statusText = 'Cek Koneksi';
+        updateSyncPill();
+        if (showFeedback) showToast('Gagal terhubung ke Supabase: ' + error.message, 'error');
+        return;
+      }
+
+      if (data && data.state && data.state.learners) {
+        applyRemoteState({ ...data.state, _lastClientId: 'remote_init' });
+      } else {
+        await pushStateToCloud();
+      }
+
+      cloud.channel = cloud.client
+        .channel('duo-room-' + cfg.roomId)
+        .on(
+          'postgres_changes',
+          { event: '*', schema: 'public', table: 'duo_state', filter: 'room_id=eq.' + cfg.roomId },
+          payload => {
+            if (payload && payload.new && payload.new.state) {
+              applyRemoteState(payload.new.state);
+            }
+          }
+        )
+        .subscribe(status => {
+          if (status === 'SUBSCRIBED') {
+            cloud.status = 'online';
+            cloud.statusText = 'Realtime Aktif';
+            updateSyncPill();
+          }
+        });
+
+      cloud.status = 'online';
+      cloud.statusText = 'Realtime Aktif';
+      cloud.lastSyncAt = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      updateSyncPill();
+      if (showFeedback) showToast('Supabase Realtime berhasil terhubung untuk ruang "' + cfg.roomId + '"!', 'success');
+    } catch (e) {
+      cloud.status = 'error';
+      cloud.statusText = 'Error Sync';
+      updateSyncPill();
+      if (showFeedback) showToast('Koneksi Supabase gagal. Periksa Project URL dan Anon Key.', 'error');
+    }
+  }
+
+  function saveState(skipCloud) {
     try {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     } catch (e) {
       // Fallback safely in restricted storage environments
     }
+    if (!skipCloud) scheduleCloudPush();
   }
 
   // ==================== CURRICULUM & ANTI-DUPLICATION ENGINE ====================
@@ -494,6 +680,7 @@
     btnP1.className = 'switcher-btn' + (state.activeLearner === 'p1' ? ' active-p1' : '');
     btnP2.className = 'switcher-btn' + (state.activeLearner === 'p2' ? ' active-p2' : '');
 
+    updateSyncPill();
     document.querySelectorAll('.nav-btn').forEach(btn => {
       btn.classList.toggle('active', btn.dataset.view === state.activeView);
     });
@@ -1888,6 +2075,36 @@
         </div>
 
         <div class="card">
+          <div class="card-header">
+            <div>
+              <div class="card-title">Cloud Sync Real-Time (Supabase)</div>
+              <div class="card-sub">
+                Status: <strong>${esc(cloud.statusText)}</strong>${cloud.lastSyncAt ? ' · Terakhir sinkron: ' + esc(cloud.lastSyncAt) : ''}.
+                ${getSyncConfig().fromFile ? 'Konfigurasi aktif dari file <code>config.js</code>.' : 'Isi di bawah atau di file <code>config.js</code> agar otomatis tersambung di HP Fadil & Nana.'}
+              </div>
+            </div>
+          </div>
+          <div class="grid-3">
+            <div class="form-group">
+              <label class="form-label" for="sbUrlInput">Supabase Project URL</label>
+              <input type="text" class="input" id="sbUrlInput" value="${esc(getSyncConfig().url)}" placeholder="https://xxxx.supabase.co" />
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="sbKeyInput">Anon / Publishable Key</label>
+              <input type="password" class="input" id="sbKeyInput" value="${esc(getSyncConfig().anonKey)}" placeholder="eyJ... atau sb_publishable_..." />
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="sbRoomInput">Kode Ruang Bersama (Room ID)</label>
+              <input type="text" class="input" id="sbRoomInput" value="${esc(getSyncConfig().roomId)}" placeholder="fadil-nana-duo" />
+            </div>
+          </div>
+          <div style="display:flex;gap:10px;flex-wrap:wrap;">
+            <button class="btn btn-primary btn-sm" data-action="save-supabase">Simpan & Hubungkan Realtime</button>
+            <button class="btn btn-secondary btn-sm" data-action="sync-now">Sinkronkan Sekarang</button>
+          </div>
+        </div>
+
+        <div class="card">
           <div class="card-title" style="margin-bottom:6px;">Backup, Import, dan Reset Data Progres</div>
           <p class="card-sub" style="margin-bottom:14px;">Seluruh progres Fadil & Nana tersimpan otomatis di LocalStorage browser.</p>
           <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
@@ -2233,6 +2450,18 @@
         render();
       } else if (action === 'eval-submit') {
         submitWeeklyEval();
+      } else if (action === 'save-supabase') {
+        const url = (document.getElementById('sbUrlInput').value || '').trim();
+        const key = (document.getElementById('sbKeyInput').value || '').trim();
+        const room = (document.getElementById('sbRoomInput').value || '').trim() || 'fadil-nana-duo';
+        saveLocalSyncConfig({ url: url, anonKey: key, roomId: room });
+        initSupabaseSync(true);
+      } else if (action === 'sync-now') {
+        if (!cloud.client) {
+          initSupabaseSync(true);
+        } else {
+          pushStateToCloud().then(() => showToast('Progres berhasil disinkronkan ke Supabase.', 'success'));
+        }
       } else if (action === 'save-names') {
         const n1 = (document.getElementById('nameP1Input').value || '').trim() || 'Fadil';
         const n2 = (document.getElementById('nameP2Input').value || '').trim() || 'Nana';
@@ -2492,5 +2721,6 @@
   window.addEventListener('DOMContentLoaded', () => {
     setupEvents();
     render();
+    initSupabaseSync(false);
   });
 })();

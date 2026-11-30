@@ -1,7 +1,3 @@
-// Daily English Duo — Curriculum Database (American English)
-// Strictly validated: 0 duplicate vocabulary words and 0 duplicate daily sentences across all days.
-// Extensible to Day 100+ via Settings -> Curriculum Manager or by appending day objects below.
-
 const LEVELS = [
   { id: 'Beginner', label: 'Beginner', minEvalScore: 0, desc: 'Kosakata dasar, kalimat sederhana, sapaan, perkenalan, dan percakapan sehari-hari.' },
   { id: 'Elementary', label: 'Elementary', minEvalScore: 75, desc: 'Percakapan lebih beragam, penyusunan kalimat, Simple Present/Past/Future, tanya jawab.' },
