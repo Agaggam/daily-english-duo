@@ -1522,7 +1522,7 @@
   function renderPracticeDoneCard(tabLabel, correct, total, tabKey) {
     const pct = total ? Math.round((correct / total) * 100) : 100;
     return `
-      <div class="card" style="border-color:#86efac;text-align:center;padding:28px 20px;">
+      <div class="card" style="border-color:var(--success-border);text-align:center;padding:28px 20px;">
         <span class="badge badge-success" style="margin-bottom:10px;">${ICONS.check} Latihan Selesai</span>
         <h3 class="card-title" style="font-size:1.2rem;">${esc(tabLabel)} Day ${state.viewingDay} Selesai!</h3>
         <p class="card-sub" style="margin-top:6px;">Skor akhir ${esc(getLearner().name)}: <strong>${pct}%</strong> (${correct}/${total} benar). Progres latihan hari ini sudah tercatat.</p>
@@ -1688,7 +1688,7 @@
       // Turn-based Duo Mode with STRICT role locking & Realtime sync
       if (duo.done || duo.idx >= vocabItems.length) {
         bodyHtml = `
-          <div class="card" style="border-color:#86efac;text-align:center;padding:28px 20px;">
+          <div class="card" style="border-color:var(--success-border);text-align:center;padding:28px 20px;">
             <span class="badge badge-success" style="margin-bottom:10px;">${ICONS.check} Sesi Berdua Selesai</span>
             <h3 class="card-title" style="font-size:1.2rem;">Latihan Bergantian Day ${state.viewingDay} Selesai!</h3>
             <p class="card-sub" style="margin-top:8px;">
@@ -2084,7 +2084,7 @@
       const scorePct = Math.round((qs.correctCount / qs.questions.length) * 100);
       const wrongCount = qs.questions.length - qs.correctCount;
       resultBanner = `
-        <div class="card" style="border-color:${scorePct >= 70 ? '#86efac' : '#fde68a'};">
+        <div class="card" style="border-color:${scorePct >= 70 ? 'var(--success-border)' : 'var(--warning-border)'};">
           <div class="card-header">
             <div>
               <span class="badge ${scorePct >= 70 ? 'badge-success' : 'badge-warning'}">Hasil Mini Quiz Day ${qs.day} · ${esc(learner.name)}</span>
@@ -2249,7 +2249,7 @@
         </div>
 
         ${ev.submitted ? `
-          <div class="card" style="border-color:${ev.score >= 75 ? '#86efac' : '#fde68a'};">
+          <div class="card" style="border-color:${ev.score >= 75 ? 'var(--success-border)' : 'var(--warning-border)'};">
             <h3 class="card-title">Hasil Evaluasi Week ${ev.week} (${esc(learner.name)}): ${ev.score}%</h3>
             <p class="card-sub" style="margin-top:6px;">${esc(ev.promotionMsg)}</p>
             <div style="margin-top:12px;">
@@ -2402,6 +2402,13 @@
         })
       : [0];
 
+    const styles = getComputedStyle(document.documentElement);
+    const bodyStyles = getComputedStyle(document.body);
+    const chartTextColor = bodyStyles.getPropertyValue('--text-muted').trim() || '#64748b';
+    const chartGridColor = bodyStyles.getPropertyValue('--border').trim() || 'rgba(148,163,184,0.18)';
+    const p1Color = bodyStyles.getPropertyValue('--p1').trim() || '#2563eb';
+    const p2Color = bodyStyles.getPropertyValue('--p2').trim() || '#db2777';
+
     const c1 = document.getElementById('quizTrendChart');
     if (c1) {
       ui.charts.quiz = new window.Chart(c1, {
@@ -2409,14 +2416,18 @@
         data: {
           labels: labels,
           datasets: [
-            { label: p1.name, data: p1Data, borderColor: '#2563eb', backgroundColor: 'rgba(37,99,235,0.1)', tension: 0.3, spanGaps: true },
-            { label: p2.name, data: p2Data, borderColor: '#db2777', backgroundColor: 'rgba(219,39,119,0.1)', tension: 0.3, spanGaps: true }
+            { label: p1.name, data: p1Data, borderColor: p1Color, backgroundColor: 'rgba(59,130,246,0.14)', tension: 0.35, spanGaps: true, fill: true },
+            { label: p2.name, data: p2Data, borderColor: p2Color, backgroundColor: 'rgba(236,72,153,0.14)', tension: 0.35, spanGaps: true, fill: true }
           ]
         },
         options: {
           responsive: true,
           maintainAspectRatio: false,
-          scales: { y: { beginAtZero: true, max: 100 } }
+          plugins: { legend: { labels: { color: chartTextColor } } },
+          scales: {
+            x: { ticks: { color: chartTextColor }, grid: { color: chartGridColor } },
+            y: { beginAtZero: true, max: 100, ticks: { color: chartTextColor }, grid: { color: chartGridColor } }
+          }
         }
       });
     }
@@ -2428,14 +2439,18 @@
         data: {
           labels: ['Dipelajari', 'Dikuasai', 'Perlu Review'],
           datasets: [
-            { label: p1.name, data: [s1.learned, s1.mastered, s1.dueReview], backgroundColor: '#2563eb', borderRadius: 6 },
-            { label: p2.name, data: [s2.learned, s2.mastered, s2.dueReview], backgroundColor: '#db2777', borderRadius: 6 }
+            { label: p1.name, data: [s1.learned, s1.mastered, s1.dueReview], backgroundColor: p1Color, borderRadius: 6 },
+            { label: p2.name, data: [s2.learned, s2.mastered, s2.dueReview], backgroundColor: p2Color, borderRadius: 6 }
           ]
         },
         options: {
           responsive: true,
           maintainAspectRatio: false,
-          scales: { y: { beginAtZero: true, ticks: { precision: 0 } } }
+          plugins: { legend: { labels: { color: chartTextColor } } },
+          scales: {
+            x: { ticks: { color: chartTextColor }, grid: { color: chartGridColor } },
+            y: { beginAtZero: true, ticks: { precision: 0, color: chartTextColor }, grid: { color: chartGridColor } }
+          }
         }
       });
     }
@@ -2594,6 +2609,12 @@
       document.getElementById('sidebarOverlay').classList.toggle('open');
     });
     document.getElementById('sidebarOverlay').addEventListener('click', closeMobileSidebar);
+
+    // Dark / Light Mode toggle
+    const themeToggleBtn = document.getElementById('themeToggleBtn');
+    if (themeToggleBtn) themeToggleBtn.addEventListener('click', toggleColorMode);
+    const authThemeToggleBtn = document.getElementById('authThemeToggleBtn');
+    if (authThemeToggleBtn) authThemeToggleBtn.addEventListener('click', toggleColorMode);
 
     // 2-Account PIN Auth & Logout
     document.getElementById('logoutBtn').addEventListener('click', () => {
@@ -3186,8 +3207,40 @@
     showToast('Backup JSON berhasil diunduh.', 'success');
   }
 
+  // ==================== COLOR MODE (LIGHT / DARK) ====================
+  const COLOR_MODE_KEY = 'daily_english_duo_color_mode_v1';
+
+  function getColorMode() {
+    try {
+      const saved = window.localStorage.getItem(COLOR_MODE_KEY);
+      if (saved === 'dark' || saved === 'light') return saved;
+    } catch (e) {}
+    return (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light';
+  }
+
+  function applyColorMode(mode) {
+    const m = mode === 'dark' ? 'dark' : 'light';
+    document.documentElement.setAttribute('data-color-mode', m);
+    try {
+      window.localStorage.setItem(COLOR_MODE_KEY, m);
+    } catch (e) {}
+    const labelEl = document.getElementById('themeToggleLabel');
+    if (labelEl) {
+      labelEl.textContent = m === 'dark' ? 'Light' : 'Dark';
+    }
+    if (state && state.activeView === 'progress') {
+      renderProgressCharts();
+    }
+  }
+
+  function toggleColorMode() {
+    const current = document.documentElement.getAttribute('data-color-mode') === 'dark' ? 'dark' : 'light';
+    applyColorMode(current === 'dark' ? 'light' : 'dark');
+  }
+
   // ==================== INIT ====================
   window.addEventListener('DOMContentLoaded', () => {
+    applyColorMode(getColorMode());
     setupEvents();
     const logged = getLoggedInAccount();
     if (logged) {
