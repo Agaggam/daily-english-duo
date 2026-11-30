@@ -1,3 +1,14 @@
+/* Daily English Duo — Main Application Logic
+ * Features:
+ * - Strict Non-Repetition Daily Material Engine & Global Deduplication Guard
+ * - Two Independent Learners (Orang 1 & Orang 2) with Turn-Based Practice & Conversation
+ * - Spaced Repetition System (1, 3, 7, 14, 30 days) separated from New Material
+ * - Mini Quiz, Weekly Evaluation (every 7 days), Evaluation-Based Level Up
+ * - LocalStorage Persistence (try/catch safe) + Export / Import / Reset Modal
+ * - Web Speech API (American English en-US)
+ * - Chart.js Progress Visualizations
+ */
+
 (function () {
   'use strict';
 
@@ -11,6 +22,8 @@
     alert: '<svg class="icon-svg-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>',
     download: '<svg class="icon-svg-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>',
     upload: '<svg class="icon-svg-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>',
+    mic: '<svg class="icon-svg-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>',
+    stop: '<svg class="icon-svg-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>',
     cloud: '<svg class="icon-svg-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/></svg>',
     trash: '<svg class="icon-svg-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>'
   };
@@ -84,6 +97,8 @@
     reviewIdx: 0,
     quizState: null,      // { day, learnerId, questions, answers, submitted, orderState }
     evalState: null,      // { week, learnerId, questions, answers, submitted }
+    speechActiveKey: null,
+    speechResults: {},
     charts: {}
   };
 
@@ -542,6 +557,167 @@
     } catch (e) {
       showToast('Audio tidak dapat diputar di browser ini.', 'error');
     }
+  }
+
+  // ==================== WEB SPEECH RECOGNITION (DUOLINGO-STYLE MIC VALIDATION) ====================
+  let activeRecognizer = null;
+
+  function normalizeSpeechTokens(str) {
+    const contractions = {
+      "i'm": "i am", "you're": "you are", "we're": "we are", "they're": "they are",
+      "it's": "it is", "that's": "that is", "what's": "what is", "how's": "how is",
+      "let's": "let us", "don't": "do not", "doesn't": "does not", "didn't": "did not",
+      "can't": "cannot", "won't": "will not", "isn't": "is not", "aren't": "are not",
+      "i'll": "i will", "we'll": "we will", "i've": "i have", "i'd": "i would"
+    };
+    let clean = String(str || '').toLowerCase().replace(/[’‘]/g, "'");
+    Object.keys(contractions).forEach(k => {
+      clean = clean.replace(new RegExp('\\b' + k + '\\b', 'g'), contractions[k]);
+    });
+    return clean.replace(/[^a-z0-9\s]/g, ' ').trim().split(/\s+/).filter(Boolean);
+  }
+
+  function levenshtein(a, b) {
+    if (a === b) return 0;
+    const m = a.length, n = b.length;
+    if (!m) return n;
+    if (!n) return m;
+    const dp = Array.from({ length: m + 1 }, () => new Array(n + 1).fill(0));
+    for (let i = 0; i <= m; i++) dp[i][0] = i;
+    for (let j = 0; j <= n; j++) dp[0][j] = j;
+    for (let i = 1; i <= m; i++) {
+      for (let j = 1; j <= n; j++) {
+        dp[i][j] = Math.min(
+          dp[i - 1][j] + 1,
+          dp[i][j - 1] + 1,
+          dp[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)
+        );
+      }
+    }
+    return dp[m][n];
+  }
+
+  function scorePronunciation(targetText, transcripts) {
+    const targetRawWords = String(targetText || '').trim().split(/\s+/).filter(Boolean);
+    const candidates = Array.isArray(transcripts) && transcripts.length ? transcripts : [''];
+    let best = null;
+
+    candidates.forEach(spoken => {
+      const spokenTokens = normalizeSpeechTokens(spoken);
+      const wordChecks = targetRawWords.map(raw => {
+        const subTokens = normalizeSpeechTokens(raw);
+        if (!subTokens.length) return { raw: raw, hit: true };
+        const matched = subTokens.every(tok =>
+          spokenTokens.some(st => st === tok || (tok.length >= 4 && levenshtein(st, tok) <= 1))
+        );
+        return { raw: raw, hit: matched };
+      });
+      const hitCount = wordChecks.filter(w => w.hit).length;
+      const pct = wordChecks.length ? Math.round((hitCount / wordChecks.length) * 100) : 0;
+      if (!best || pct > best.pct) {
+        best = { pct: pct, spoken: spoken, wordChecks: wordChecks, pass: pct >= 75 };
+      }
+    });
+    return best;
+  }
+
+  function stopMicRecognition() {
+    if (activeRecognizer) {
+      try { activeRecognizer.stop(); } catch (e) {}
+      activeRecognizer = null;
+    }
+    ui.speechActiveKey = null;
+  }
+
+  function startMicCheck(speechKey, targetText, onFreeTranscript) {
+    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRec) {
+      showToast('Browser ini belum mendukung pengenalan suara (gunakan Chrome atau Safari terbaru).', 'error');
+      return;
+    }
+
+    if (ui.speechActiveKey === speechKey) {
+      stopMicRecognition();
+      render();
+      return;
+    }
+
+    stopMicRecognition();
+    try {
+      const rec = new SpeechRec();
+      rec.lang = 'en-US';
+      rec.interimResults = false;
+      rec.maxAlternatives = 3;
+      activeRecognizer = rec;
+      ui.speechActiveKey = speechKey;
+      render();
+
+      rec.onresult = evt => {
+        const alts = [];
+        if (evt.results && evt.results[0]) {
+          for (let i = 0; i < evt.results[0].length; i++) {
+            alts.push(evt.results[0][i].transcript);
+          }
+        }
+        ui.speechActiveKey = null;
+        activeRecognizer = null;
+
+        if (typeof onFreeTranscript === 'function') {
+          onFreeTranscript(alts[0] || '');
+          return;
+        }
+
+        const result = scorePronunciation(targetText, alts);
+        ui.speechResults[speechKey] = result;
+        if (result.pass) {
+          showToast(`Pengucapan bagus! Akurasi ${result.pct}%`, 'success');
+        } else {
+          showToast(`Akurasi ${result.pct}%. Coba ulangi bagian yang ditandai merah.`, 'error');
+        }
+        render();
+      };
+
+      rec.onerror = evt => {
+        ui.speechActiveKey = null;
+        activeRecognizer = null;
+        const msg = evt.error === 'not-allowed'
+          ? 'Izin mikrofon ditolak. Aktifkan izin mic di pengaturan browser.'
+          : (evt.error === 'no-speech' ? 'Suara tidak terdengar. Coba ucapkan lebih dekat ke mic.' : 'Gagal menangkap suara (' + evt.error + ').');
+        showToast(msg, 'error');
+        render();
+      };
+
+      rec.onend = () => {
+        if (ui.speechActiveKey === speechKey) {
+          ui.speechActiveKey = null;
+          activeRecognizer = null;
+          render();
+        }
+      };
+
+      rec.start();
+    } catch (e) {
+      ui.speechActiveKey = null;
+      activeRecognizer = null;
+      showToast('Mikrofon tidak dapat dimulai di browser ini.', 'error');
+      render();
+    }
+  }
+
+  function renderSpeechResultBox(speechKey) {
+    const res = ui.speechResults[speechKey];
+    if (!res) return '';
+    return `
+      <div class="speech-result ${res.pass ? 'pass' : 'retry'}">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+          <strong>${res.pass ? ICONS.check + ' Pengucapan Tepat!' : ICONS.alert + ' Coba Ulangi'} · Akurasi ${res.pct}%</strong>
+          <span style="font-size:0.78rem;opacity:0.85;">Terdengar: "${esc(res.spoken || '-')}"</span>
+        </div>
+        <div class="speech-words">
+          ${res.wordChecks.map(w => `<span class="sw-chip ${w.hit ? 'hit' : 'miss'}">${esc(w.raw)}</span>`).join('')}
+        </div>
+      </div>
+    `;
   }
 
   // ==================== UTILITIES ====================
@@ -1047,7 +1223,12 @@
             </div>
             <div class="vocab-pron">/${esc(v.pron)}/</div>
           </div>
-          <button class="btn btn-secondary btn-sm" data-action="speak" data-text="${esc(v.word)}" title="Dengarkan pengucapan">${ICONS.volume} Kata</button>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button class="btn btn-secondary btn-sm" data-action="speak" data-text="${esc(v.word)}" title="Dengarkan pengucapan">${ICONS.volume} Kata</button>
+            <button class="btn btn-secondary btn-sm btn-mic ${ui.speechActiveKey === 'vocab-' + key ? 'listening' : ''}" data-action="mic-check" data-key="vocab-${esc(key)}" data-target="${esc(v.word)}" title="Latih pengucapan dengan mikrofon">
+              ${ui.speechActiveKey === 'vocab-' + key ? ICONS.stop + ' Stop' : ICONS.mic + ' Ucapkan'}
+            </button>
+          </div>
         </div>
 
         <div class="vocab-meaning">Arti: ${esc(v.meaning)}</div>
@@ -1062,6 +1243,7 @@
           </div>
         </div>
 
+        ${renderSpeechResultBox('vocab-' + key)}
         <div class="vocab-actions">
           <button class="btn btn-sm ${p1Mastered ? 'btn-success' : 'btn-secondary'}" data-action="toggle-mastery" data-learner="p1" data-word="${esc(key)}" data-day="${dayNum}">
             ${p1Mastered ? ICONS.check : ICONS.circle} ${esc(state.learners.p1.name)}
@@ -1127,13 +1309,19 @@
                     <div class="sentence-en">${idx + 1}. ${esc(item.en)}</div>
                     <div class="sentence-id">${esc(item.id)}</div>
                   </div>
-                  <button class="btn btn-secondary btn-sm" data-action="speak" data-text="${esc(item.en)}">${ICONS.volume} Dengar</button>
+                  <div style="display:flex;gap:6px;flex-wrap:wrap;flex-shrink:0;">
+                    <button class="btn btn-secondary btn-sm" data-action="speak" data-text="${esc(item.en)}">${ICONS.volume} Dengar</button>
+                    <button class="btn btn-primary btn-sm btn-mic ${ui.speechActiveKey === 'sent-' + activePackDay.day + '-' + idx ? 'listening' : ''}" data-action="mic-check" data-key="sent-${activePackDay.day}-${idx}" data-target="${esc(item.en)}">
+                      ${ui.speechActiveKey === 'sent-' + activePackDay.day + '-' + idx ? ICONS.stop + ' Mendengarkan...' : ICONS.mic + ' Latih Baca'}
+                    </button>
+                  </div>
                 </div>
                 <div class="sentence-meta">
                   <div><strong>Cara Pengucapan:</strong> /${esc(item.pron)}/</div>
                   <div><strong>Cara Penggunaan:</strong> ${esc(item.usage)}</div>
                   <div><strong>Situasi / Konteks:</strong> ${esc(item.context)}</div>
                 </div>
+                ${renderSpeechResultBox('sent-' + activePackDay.day + '-' + idx)}
               </div>
             `).join('')}
           </div>
@@ -1447,6 +1635,9 @@
                 <label class="form-label" for="convFreeInput">Atau ketik respons bahasa Inggrismu sendiri (${esc(responderName)}):</label>
                 <div style="display:flex;gap:8px;flex-wrap:wrap;">
                   <input type="text" class="input" id="convFreeInput" placeholder="Ketik jawaban bahasa Inggris..." style="flex:1;min-width:220px;" />
+                  <button class="btn btn-secondary btn-mic ${ui.speechActiveKey === 'conv-free' ? 'listening' : ''}" data-action="mic-conv" title="Jawab dengan suara (American English)">
+                    ${ui.speechActiveKey === 'conv-free' ? ICONS.stop + ' Stop' : ICONS.mic + ' Bicara'}
+                  </button>
                   <button class="btn btn-primary" data-action="conv-free" data-responder="${responderId}">Kirim & Koreksi</button>
                 </div>
               </div>
@@ -2245,6 +2436,23 @@
         }
       } else if (action === 'speak') {
         speakText(el.dataset.text || '');
+      } else if (action === 'mic-check') {
+        startMicCheck(el.dataset.key, el.dataset.target);
+      } else if (action === 'mic-conv') {
+        startMicCheck('conv-free', '', transcript => {
+          const inp = document.getElementById('convFreeInput');
+          if (inp && transcript) {
+            const clean = transcript.charAt(0).toUpperCase() + transcript.slice(1);
+            inp.value = /[.!?]$/.test(clean) ? clean : clean + '.';
+            showToast('Suara berhasil diubah ke teks! Klik Kirim & Koreksi.', 'success');
+          }
+          render();
+          const inp2 = document.getElementById('convFreeInput');
+          if (inp2 && transcript) {
+            const clean = transcript.charAt(0).toUpperCase() + transcript.slice(1);
+            inp2.value = /[.!?]$/.test(clean) ? clean : clean + '.';
+          }
+        });
       } else if (action === 'speak-dialogue') {
         const dd = getDayData(parseInt(el.dataset.day, 10));
         if (dd && dd.sentences) {
