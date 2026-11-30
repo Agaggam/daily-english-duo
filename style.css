@@ -421,11 +421,11 @@ button {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 16px;
   position: sticky;
   top: 0;
   z-index: 30;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   transition: background-color 0.3s ease, border-color 0.3s ease;
 }
 
@@ -433,6 +433,12 @@ button {
   display: flex;
   align-items: center;
   gap: 12px;
+  min-width: 0;
+  flex: 1;
+}
+
+.page-title-wrap {
+  min-width: 0;
 }
 
 .menu-toggle {
@@ -443,6 +449,7 @@ button {
   padding: 7px 10px;
   font-size: 1.1rem;
   color: var(--text);
+  flex-shrink: 0;
   transition: background-color 0.15s ease, transform 0.15s ease;
 }
 .menu-toggle:hover {
@@ -453,32 +460,40 @@ button {
   font-size: 1.18rem;
   font-weight: 800;
   letter-spacing: -0.025em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .page-title-wrap p {
   font-size: 0.8rem;
   color: var(--text-subtle);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .topbar-right {
   display: flex;
   align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
+  gap: 8px;
+  flex-shrink: 0;
+  flex-wrap: nowrap;
 }
 
 /* Dark / Light Theme Toggle Button */
 .theme-toggle-btn {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 6px 11px;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
   border-radius: 999px;
   border: 1px solid var(--border);
   background: var(--surface);
   color: var(--text-muted);
-  font-size: 0.78rem;
-  font-weight: 700;
+  flex-shrink: 0;
   transition: all 0.2s cubic-bezier(0.22, 1, 0.36, 1);
   box-shadow: var(--shadow-sm);
 }
@@ -560,6 +575,10 @@ html[data-color-mode="dark"] .theme-icon-moon { display: none; }
   padding: 6px 12px;
   border-radius: 999px;
   border: 1px solid var(--primary-border);
+  max-width: 240px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* ==================== CONTENT & VIEW TRANSITION ==================== */
@@ -1367,15 +1386,19 @@ tbody tr:hover {
   }
   .topbar {
     padding: 10px 14px;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .topbar-right {
+    width: 100%;
+    flex-wrap: wrap;
+    justify-content: flex-start;
   }
   .grid-2, .grid-3, .grid-4, .vocab-grid {
     grid-template-columns: 1fr;
   }
   .bubble {
     max-width: 96%;
-  }
-  .theme-toggle-label {
-    display: none;
   }
 }
 

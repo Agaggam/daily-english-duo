@@ -3224,10 +3224,11 @@
     try {
       window.localStorage.setItem(COLOR_MODE_KEY, m);
     } catch (e) {}
-    const labelEl = document.getElementById('themeToggleLabel');
-    if (labelEl) {
-      labelEl.textContent = m === 'dark' ? 'Light' : 'Dark';
-    }
+    const nextTitle = m === 'dark' ? 'Ganti ke Light Mode' : 'Ganti ke Dark Mode';
+    const topBtn = document.getElementById('themeToggleBtn');
+    if (topBtn) topBtn.title = nextTitle;
+    const authBtn = document.getElementById('authThemeToggleBtn');
+    if (authBtn) authBtn.title = nextTitle;
     if (state && state.activeView === 'progress') {
       renderProgressCharts();
     }
