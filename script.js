@@ -53,7 +53,8 @@
       quizHistory: [],   // { day, score, correct, total, date, missedWords }
       practiceHistory: [], // { day, type, score, total, date }
       weeklyEvals: [],   // { week, score, breakdown, promotedTo, date }
-      dailySteps: {}     // day -> { vocab: bool, sentences: bool, practice: bool, quiz: bool }
+      dailySteps: {},    // day -> { vocab: bool, sentences: bool, practice: bool, quiz: bool }
+      practiceProgress: {} // day -> { vocab: { idx, correct, done }, grammar: ..., translation: ... }
     };
   }
 
@@ -67,6 +68,9 @@
         p1: createLearner('p1', 'Fadil'),
         p2: createLearner('p2', 'Nana')
       },
+      pins: { p1: '1111', p2: '2222' },
+      conversations: {},
+      duoSessions: {},
       customDays: [],
       settings: {
         speechRate: 0.95,
@@ -116,6 +120,9 @@
           p1: { ...base.learners.p1, ...(parsed.learners && parsed.learners.p1 ? parsed.learners.p1 : {}), name: (parsed.learners && parsed.learners.p1 && parsed.learners.p1.name && parsed.learners.p1.name !== 'Orang 1') ? parsed.learners.p1.name : 'Fadil' },
           p2: { ...base.learners.p2, ...(parsed.learners && parsed.learners.p2 ? parsed.learners.p2 : {}), name: (parsed.learners && parsed.learners.p2 && parsed.learners.p2.name && parsed.learners.p2.name !== 'Orang 2') ? parsed.learners.p2.name : 'Nana' }
         },
+        pins: { ...base.pins, ...(parsed.pins || {}) },
+        conversations: parsed.conversations || {},
+        duoSessions: parsed.duoSessions || {},
         settings: { ...base.settings, ...(parsed.settings || {}) },
         customDays: Array.isArray(parsed.customDays) ? parsed.customDays : []
       };
@@ -125,6 +132,72 @@
   }
 
   const SYNC_CFG_KEY = 'daily_english_duo_sync_cfg_v1';
+  const SESSION_KEY = 'daily_english_duo_session_v1';
+  let authSelectedAccount = 'p1';
+
+  function getLoggedInAccount() {
+    try {
+      const val = window.localStorage.getItem(SESSION_KEY);
+      return (val === 'p1' || val === 'p2') ? val : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function setLoggedInAccount(pid) {
+    try {
+      if (pid) window.localStorage.setItem(SESSION_KEY, pid);
+      else window.localStorage.removeItem(SESSION_KEY);
+    } catch (e) {}
+  }
+
+  function openAuthScreen() {
+    const screen = document.getElementById('authScreen');
+    if (!screen) return;
+    document.getElementById('authNameP1').textContent = state.learners.p1.name;
+    document.getElementById('authNameP2').textContent = state.learners.p2.name;
+    document.getElementById('authAvatarP1').textContent = (state.learners.p1.name || 'F').charAt(0).toUpperCase();
+    document.getElementById('authAvatarP2').textContent = (state.learners.p2.name || 'N').charAt(0).toUpperCase();
+    selectAuthAccount(authSelectedAccount);
+    document.getElementById('authPinInput').value = '';
+    document.getElementById('authErrorMsg').textContent = '';
+    screen.classList.add('open');
+  }
+
+  function selectAuthAccount(pid) {
+    authSelectedAccount = pid;
+    const p1Btn = document.getElementById('authPickP1');
+    const p2Btn = document.getElementById('authPickP2');
+    if (p1Btn && p2Btn) {
+      p1Btn.className = 'account-choice' + (pid === 'p1' ? ' selected-p1' : '');
+      p2Btn.className = 'account-choice' + (pid === 'p2' ? ' selected-p2' : '');
+    }
+    const lbl = document.getElementById('authSelectedLabel');
+    if (lbl) lbl.textContent = state.learners[pid].name;
+    document.body.dataset.theme = pid;
+  }
+
+  function attemptPinLogin() {
+    const inp = document.getElementById('authPinInput');
+    const err = document.getElementById('authErrorMsg');
+    const entered = (inp ? inp.value : '').trim();
+    const expected = (state.pins && state.pins[authSelectedAccount]) || (authSelectedAccount === 'p1' ? '1111' : '2222');
+    if (entered !== expected) {
+      if (err) err.textContent = 'PIN tidak cocok. Coba lagi.';
+      return;
+    }
+    state.activeLearner = authSelectedAccount;
+    setLoggedInAccount(authSelectedAccount);
+    const screen = document.getElementById('authScreen');
+    if (screen) screen.classList.remove('open');
+    ui.reviewIdx = 0;
+    ui.reviewFlipped = false;
+    ui.practiceFeedback = null;
+    ui.duoFeedback = null;
+    ui.convFeedback = null;
+    showToast(`Selamat datang, ${state.learners[authSelectedAccount].name}!`, 'success');
+    render();
+  }
   const CLIENT_ID = 'c_' + Math.random().toString(36).slice(2, 10);
   const cloud = {
     client: null,
@@ -171,6 +244,9 @@
     return {
       currentDay: state.currentDay,
       learners: state.learners,
+      pins: state.pins,
+      conversations: state.conversations,
+      duoSessions: state.duoSessions,
       customDays: state.customDays,
       _lastClientId: CLIENT_ID,
       _updatedAt: Date.now()
@@ -190,6 +266,15 @@
         p1: { ...base.learners.p1, ...(remote.learners.p1 || {}) },
         p2: { ...base.learners.p2, ...(remote.learners.p2 || {}) }
       };
+    }
+    if (remote.pins && typeof remote.pins === 'object') {
+      state.pins = { ...state.pins, ...remote.pins };
+    }
+    if (remote.conversations && typeof remote.conversations === 'object') {
+      state.conversations = remote.conversations;
+    }
+    if (remote.duoSessions && typeof remote.duoSessions === 'object') {
+      state.duoSessions = remote.duoSessions;
     }
     if (Array.isArray(remote.customDays)) {
       state.customDays = remote.customDays;
@@ -670,7 +755,25 @@
         const result = scorePronunciation(targetText, alts);
         ui.speechResults[speechKey] = result;
         if (result.pass) {
-          showToast(`Pengucapan bagus! Akurasi ${result.pct}%`, 'success');
+          if (speechKey && speechKey.startsWith('vocab-')) {
+            const wordKey = speechKey.slice(6);
+            const activeL = getLearner();
+            registerDayVocabForLearner(activeL, state.viewingDay);
+            const entry = activeL.vocabProgress[wordKey];
+            if (entry) {
+              entry.mastered = true;
+              if ((entry.srsStage || 0) < 2) {
+                entry.srsStage = 2;
+                entry.nextReviewDay = state.currentDay + SRS_INTERVALS[2];
+              }
+              saveState();
+              showToast(`Akurasi ${result.pct}%! Kosakata otomatis ditandai dikuasai untuk ${activeL.name}.`, 'success');
+            } else {
+              showToast(`Pengucapan bagus! Akurasi ${result.pct}%`, 'success');
+            }
+          } else {
+            showToast(`Pengucapan bagus! Akurasi ${result.pct}%`, 'success');
+          }
         } else {
           showToast(`Akurasi ${result.pct}%. Coba ulangi bagian yang ditandai merah.`, 'error');
         }
@@ -849,12 +952,11 @@
     document.getElementById('pageSubtitle').textContent = meta.subtitle;
     document.getElementById('topbarDayPill').textContent = `Day ${state.currentDay} · ${currentDayData.theme}`;
 
-    const btnP1 = document.getElementById('switchP1');
-    const btnP2 = document.getElementById('switchP2');
-    btnP1.textContent = state.learners.p1.name;
-    btnP2.textContent = state.learners.p2.name;
-    btnP1.className = 'switcher-btn' + (state.activeLearner === 'p1' ? ' active-p1' : '');
-    btnP2.className = 'switcher-btn' + (state.activeLearner === 'p2' ? ' active-p2' : '');
+    const userPill = document.getElementById('activeUserPill');
+    if (userPill) {
+      userPill.textContent = `Akun: ${active.name}`;
+      userPill.className = 'badge ' + (state.activeLearner === 'p1' ? 'badge-p1' : 'badge-p2');
+    }
 
     updateSyncPill();
     document.querySelectorAll('.nav-btn').forEach(btn => {
@@ -971,7 +1073,9 @@
                     <span class="badge ${pid === 'p1' ? 'badge-p1' : 'badge-p2'}">${esc(l.name)}</span>
                     <div class="card-sub" style="margin-top:4px;">${due.length > 0 ? `${due.length} kosakata prioritas siap diulang` : 'Belum ada kosakata jatuh tempo review'}</div>
                   </div>
-                  <button class="btn btn-secondary btn-sm" data-action="switch-and-review" data-learner="${pid}">Review</button>
+                  ${pid === state.activeLearner
+                    ? `<button class="btn btn-secondary btn-sm" data-action="go-view" data-view="review">Mulai Review</button>`
+                    : `<span class="badge badge-neutral">Akun ${esc(l.name)}</span>`}
                 </div>`;
               }).join('')}
             </div>
@@ -990,9 +1094,9 @@
             <span class="badge ${isP1 ? 'badge-p1' : 'badge-p2'}">${esc(learner.name)}</span>
             <h3 class="card-title" style="margin-top:6px;">Level: ${esc(learner.level)}</h3>
           </div>
-          <button class="btn ${isP1 ? 'btn-primary' : 'btn-p2'} btn-sm" data-action="select-learner" data-learner="${pid}">
-            ${state.activeLearner === pid ? `${ICONS.check} Aktif` : 'Pilih Peserta'}
-          </button>
+          <span class="badge ${state.activeLearner === pid ? 'badge-success' : 'badge-neutral'}">
+            ${state.activeLearner === pid ? `${ICONS.check} Akun Anda` : 'Partner Belajar'}
+          </span>
         </div>
 
         <div class="grid-3" style="margin-bottom:14px;">
@@ -1245,12 +1349,21 @@
 
         ${renderSpeechResultBox('vocab-' + key)}
         <div class="vocab-actions">
-          <button class="btn btn-sm ${p1Mastered ? 'btn-success' : 'btn-secondary'}" data-action="toggle-mastery" data-learner="p1" data-word="${esc(key)}" data-day="${dayNum}">
-            ${p1Mastered ? ICONS.check : ICONS.circle} ${esc(state.learners.p1.name)}
-          </button>
-          <button class="btn btn-sm ${p2Mastered ? 'btn-success' : 'btn-secondary'}" data-action="toggle-mastery" data-learner="p2" data-word="${esc(key)}" data-day="${dayNum}">
-            ${p2Mastered ? ICONS.check : ICONS.circle} ${esc(state.learners.p2.name)}
-          </button>
+          ${state.activeLearner === 'p1' ? `
+            <button class="btn btn-sm ${p1Mastered ? 'btn-success' : 'btn-secondary'}" data-action="toggle-mastery" data-learner="p1" data-word="${esc(key)}" data-day="${dayNum}">
+              ${p1Mastered ? ICONS.check : ICONS.circle} ${esc(state.learners.p1.name)} ${p1Mastered ? '(Dikuasai)' : ''}
+            </button>
+            <span class="badge ${p2Mastered ? 'badge-success' : 'badge-neutral'}">
+              ${esc(state.learners.p2.name)}: ${p2Mastered ? 'Dikuasai' : 'Belum'}
+            </span>
+          ` : `
+            <button class="btn btn-sm ${p2Mastered ? 'btn-success' : 'btn-secondary'}" data-action="toggle-mastery" data-learner="p2" data-word="${esc(key)}" data-day="${dayNum}">
+              ${p2Mastered ? ICONS.check : ICONS.circle} ${esc(state.learners.p2.name)} ${p2Mastered ? '(Dikuasai)' : ''}
+            </button>
+            <span class="badge ${p1Mastered ? 'badge-success' : 'badge-neutral'}">
+              ${esc(state.learners.p1.name)}: ${p1Mastered ? 'Dikuasai' : 'Belum'}
+            </span>
+          `}
         </div>
       </div>
     `;
@@ -1386,85 +1499,69 @@
     return items;
   }
 
+  function ensurePracticeProgress(learner, dayNum) {
+    if (!learner.practiceProgress) learner.practiceProgress = {};
+    if (!learner.practiceProgress[dayNum]) {
+      learner.practiceProgress[dayNum] = {
+        vocab: { idx: 0, correct: 0, done: false },
+        grammar: { idx: 0, correct: 0, done: false },
+        translation: { idx: 0, correct: 0, done: false }
+      };
+    }
+    return learner.practiceProgress[dayNum];
+  }
+
+  function ensureDuoSession(dayNum) {
+    if (!state.duoSessions) state.duoSessions = {};
+    if (!state.duoSessions[dayNum]) {
+      state.duoSessions[dayNum] = { turn: 'p1', idx: 0, score: { p1: 0, p2: 0 }, done: false };
+    }
+    return state.duoSessions[dayNum];
+  }
+
+  function renderPracticeDoneCard(tabLabel, correct, total, tabKey) {
+    const pct = total ? Math.round((correct / total) * 100) : 100;
+    return `
+      <div class="card" style="border-color:#86efac;text-align:center;padding:28px 20px;">
+        <span class="badge badge-success" style="margin-bottom:10px;">${ICONS.check} Latihan Selesai</span>
+        <h3 class="card-title" style="font-size:1.2rem;">${esc(tabLabel)} Day ${state.viewingDay} Selesai!</h3>
+        <p class="card-sub" style="margin-top:6px;">Skor akhir ${esc(getLearner().name)}: <strong>${pct}%</strong> (${correct}/${total} benar). Progres latihan hari ini sudah tercatat.</p>
+        <div style="margin-top:16px;display:flex;justify-content:center;gap:10px;flex-wrap:wrap;">
+          <button class="btn btn-secondary" data-action="practice-restart" data-tab="${tabKey}">Ulangi Latihan Ini</button>
+          <button class="btn btn-primary" data-action="go-view" data-view="daily">Kembali ke Daily Learning</button>
+        </div>
+      </div>
+    `;
+  }
+
   function renderPractice() {
     const dayData = getDayData(state.viewingDay);
     const learner = getLearner();
+    const prog = ensurePracticeProgress(learner, state.viewingDay);
+    const duo = ensureDuoSession(state.viewingDay);
+
+    const vocabItems = buildVocabPracticeItems(dayData);
+    const grammarItems = dayData.grammar || [];
+    const transItems = dayData.translation || [];
+
+    const badgeFor = (tabProg, total) => tabProg.done
+      ? `<span class="badge badge-success" style="margin-left:6px;">${ICONS.check} Selesai</span>`
+      : `<span class="badge badge-neutral" style="margin-left:6px;">${Math.min(tabProg.idx, total)}/${total}</span>`;
 
     let bodyHtml = '';
     if (ui.practiceTab === 'vocab') {
-      const items = buildVocabPracticeItems(dayData);
-      const q = items[ui.practiceIndex % items.length];
-      bodyHtml = `
-        <div class="card">
-          <div class="card-header">
-            <div>
-              <span class="badge badge-p1">Vocabulary Practice · Soal ${(ui.practiceIndex % items.length) + 1}/${items.length}</span>
-              <h3 class="card-title" style="margin-top:8px;">${esc(q.prompt)}</h3>
-              <p class="card-sub">${esc(q.sub)}</p>
-            </div>
-          </div>
-          <div class="option-list">
-            ${q.options.map(opt => `
-              <button class="option-btn ${ui.practiceFeedback && opt === q.answer ? 'correct' : (ui.practiceFeedback && ui.practiceFeedback.picked === opt && opt !== q.answer ? 'wrong' : '')}"
-                data-action="practice-mc" data-picked="${esc(opt)}" data-answer="${esc(q.answer)}" data-exp="${esc(q.explanation)}" ${ui.practiceFeedback ? 'disabled' : ''}>
-                ${esc(opt)}
-              </button>
-            `).join('')}
-          </div>
-          ${ui.practiceFeedback ? `
-            <div class="feedback-box ${ui.practiceFeedback.ok ? 'ok' : 'err'}">
-              <strong>${ui.practiceFeedback.ok ? `${ICONS.check} Benar!` : `${ICONS.x} Belum tepat.`}</strong> ${esc(ui.practiceFeedback.msg)}
-            </div>
-            <div style="margin-top:12px;">
-              <button class="btn btn-primary" data-action="practice-next">Soal Berikutnya →</button>
-            </div>
-          ` : ''}
-        </div>
-      `;
-    } else if (ui.practiceTab === 'grammar') {
-      const items = dayData.grammar || [];
-      const q = items[ui.practiceIndex % items.length];
-      if (q.type === 'order') {
-        bodyHtml = `
-          <div class="card">
-            <div class="card-header">
-              <div>
-                <span class="badge badge-p1">Grammar Practice (Susun Kata) · Soal ${(ui.practiceIndex % items.length) + 1}/${items.length}</span>
-                <h3 class="card-title" style="margin-top:8px;">${esc(q.prompt)}</h3>
-              </div>
-            </div>
-            <div class="answer-tray" id="orderTray">
-              ${ui.practiceOrderSelected.length
-                ? ui.practiceOrderSelected.map((idx, pos) => `<button class="word-chip" data-action="order-remove" data-pos="${pos}">${esc(q.words[idx])}</button>`).join('')
-                : '<span class="card-sub">Klik kata di bawah secara berurutan untuk menyusun kalimat...</span>'}
-            </div>
-            <div class="word-chips">
-              ${q.words.map((w, idx) => {
-                const used = ui.practiceOrderSelected.includes(idx);
-                return `<button class="word-chip ${used ? 'used' : ''}" data-action="order-add" data-idx="${idx}" ${used || ui.practiceFeedback ? 'disabled' : ''}>${esc(w)}</button>`;
-              }).join('')}
-            </div>
-            <div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap;">
-              <button class="btn btn-primary btn-sm" data-action="order-check" data-answer="${esc(q.answer)}" data-exp="${esc(q.explanation)}" ${ui.practiceFeedback ? 'disabled' : ''}>Periksa Jawaban</button>
-              <button class="btn btn-secondary btn-sm" data-action="order-reset">Ulangi Susunan</button>
-            </div>
-            ${ui.practiceFeedback ? `
-              <div class="feedback-box ${ui.practiceFeedback.ok ? 'ok' : 'err'}">
-                <strong>${ui.practiceFeedback.ok ? `${ICONS.check} Benar!` : `${ICONS.x} Jawaban yang benar: ` + esc(q.answer)}</strong><br/>${esc(ui.practiceFeedback.msg)}
-              </div>
-              <div style="margin-top:12px;">
-                <button class="btn btn-primary" data-action="practice-next">Soal Berikutnya →</button>
-              </div>
-            ` : ''}
-          </div>
-        `;
+      const tp = prog.vocab;
+      if (tp.done || tp.idx >= vocabItems.length) {
+        bodyHtml = renderPracticeDoneCard('Vocabulary Practice', tp.correct, vocabItems.length, 'vocab');
       } else {
+        const q = vocabItems[tp.idx];
         bodyHtml = `
           <div class="card">
             <div class="card-header">
               <div>
-                <span class="badge badge-p1">Grammar Practice · Soal ${(ui.practiceIndex % items.length) + 1}/${items.length}</span>
+                <span class="badge badge-p1">Vocabulary Practice · Soal ${tp.idx + 1}/${vocabItems.length}</span>
                 <h3 class="card-title" style="margin-top:8px;">${esc(q.prompt)}</h3>
+                <p class="card-sub">${esc(q.sub)}</p>
               </div>
             </div>
             <div class="option-list">
@@ -1480,89 +1577,185 @@
                 <strong>${ui.practiceFeedback.ok ? `${ICONS.check} Benar!` : `${ICONS.x} Belum tepat.`}</strong> ${esc(ui.practiceFeedback.msg)}
               </div>
               <div style="margin-top:12px;">
-                <button class="btn btn-primary" data-action="practice-next">Soal Berikutnya →</button>
+                <button class="btn btn-primary" data-action="practice-next">${tp.idx + 1 >= vocabItems.length ? 'Lihat Hasil Latihan' : 'Soal Berikutnya →'}</button>
               </div>
             ` : ''}
           </div>
         `;
       }
+    } else if (ui.practiceTab === 'grammar') {
+      const tp = prog.grammar;
+      if (tp.done || tp.idx >= grammarItems.length) {
+        bodyHtml = renderPracticeDoneCard('Grammar Practice', tp.correct, grammarItems.length, 'grammar');
+      } else {
+        const q = grammarItems[tp.idx];
+        if (q.type === 'order') {
+          bodyHtml = `
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <span class="badge badge-p1">Grammar Practice (Susun Kata) · Soal ${tp.idx + 1}/${grammarItems.length}</span>
+                  <h3 class="card-title" style="margin-top:8px;">${esc(q.prompt)}</h3>
+                </div>
+              </div>
+              <div class="answer-tray" id="orderTray">
+                ${ui.practiceOrderSelected.length
+                  ? ui.practiceOrderSelected.map((idx, pos) => `<button class="word-chip" data-action="order-remove" data-pos="${pos}">${esc(q.words[idx])}</button>`).join('')
+                  : '<span class="card-sub">Klik kata di bawah secara berurutan untuk menyusun kalimat...</span>'}
+              </div>
+              <div class="word-chips">
+                ${q.words.map((w, idx) => {
+                  const used = ui.practiceOrderSelected.includes(idx);
+                  return `<button class="word-chip ${used ? 'used' : ''}" data-action="order-add" data-idx="${idx}" ${used || ui.practiceFeedback ? 'disabled' : ''}>${esc(w)}</button>`;
+                }).join('')}
+              </div>
+              <div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap;">
+                <button class="btn btn-primary btn-sm" data-action="order-check" data-answer="${esc(q.answer)}" data-exp="${esc(q.explanation)}" ${ui.practiceFeedback ? 'disabled' : ''}>Periksa Jawaban</button>
+                <button class="btn btn-secondary btn-sm" data-action="order-reset">Ulangi Susunan</button>
+              </div>
+              ${ui.practiceFeedback ? `
+                <div class="feedback-box ${ui.practiceFeedback.ok ? 'ok' : 'err'}">
+                  <strong>${ui.practiceFeedback.ok ? `${ICONS.check} Benar!` : `${ICONS.x} Jawaban yang benar: ` + esc(q.answer)}</strong><br/>${esc(ui.practiceFeedback.msg)}
+                </div>
+                <div style="margin-top:12px;">
+                  <button class="btn btn-primary" data-action="practice-next">${tp.idx + 1 >= grammarItems.length ? 'Lihat Hasil Latihan' : 'Soal Berikutnya →'}</button>
+                </div>
+              ` : ''}
+            </div>
+          `;
+        } else {
+          bodyHtml = `
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <span class="badge badge-p1">Grammar Practice · Soal ${tp.idx + 1}/${grammarItems.length}</span>
+                  <h3 class="card-title" style="margin-top:8px;">${esc(q.prompt)}</h3>
+                </div>
+              </div>
+              <div class="option-list">
+                ${q.options.map(opt => `
+                  <button class="option-btn ${ui.practiceFeedback && opt === q.answer ? 'correct' : (ui.practiceFeedback && ui.practiceFeedback.picked === opt && opt !== q.answer ? 'wrong' : '')}"
+                    data-action="practice-mc" data-picked="${esc(opt)}" data-answer="${esc(q.answer)}" data-exp="${esc(q.explanation)}" ${ui.practiceFeedback ? 'disabled' : ''}>
+                    ${esc(opt)}
+                  </button>
+                `).join('')}
+              </div>
+              ${ui.practiceFeedback ? `
+                <div class="feedback-box ${ui.practiceFeedback.ok ? 'ok' : 'err'}">
+                  <strong>${ui.practiceFeedback.ok ? `${ICONS.check} Benar!` : `${ICONS.x} Belum tepat.`}</strong> ${esc(ui.practiceFeedback.msg)}
+                </div>
+                <div style="margin-top:12px;">
+                  <button class="btn btn-primary" data-action="practice-next">${tp.idx + 1 >= grammarItems.length ? 'Lihat Hasil Latihan' : 'Soal Berikutnya →'}</button>
+                </div>
+              ` : ''}
+            </div>
+          `;
+        }
+      }
     } else if (ui.practiceTab === 'translation') {
-      const items = dayData.translation || [];
-      const q = items[ui.practiceIndex % items.length];
-      const dirLabel = q.direction === 'ID-EN' ? 'Indonesia → Inggris' : (q.direction === 'EN-ID' ? 'Inggris → Indonesia' : 'Buat Kalimat Sendiri');
-      const refAnswer = q.answer || q.sample;
-      bodyHtml = `
-        <div class="card">
-          <div class="card-header">
-            <div>
-              <span class="badge badge-p1">Translation Practice (${dirLabel}) · Soal ${(ui.practiceIndex % items.length) + 1}/${items.length}</span>
-              <h3 class="card-title" style="margin-top:8px;">${esc(q.prompt)}</h3>
+      const tp = prog.translation;
+      if (tp.done || tp.idx >= transItems.length) {
+        bodyHtml = renderPracticeDoneCard('Translation Practice', tp.correct, transItems.length, 'translation');
+      } else {
+        const q = transItems[tp.idx];
+        const dirLabel = q.direction === 'ID-EN' ? 'Indonesia → Inggris' : (q.direction === 'EN-ID' ? 'Inggris → Indonesia' : 'Buat Kalimat Sendiri');
+        const refAnswer = q.answer || q.sample;
+        bodyHtml = `
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <span class="badge badge-p1">Translation Practice (${dirLabel}) · Soal ${tp.idx + 1}/${transItems.length}</span>
+                <h3 class="card-title" style="margin-top:8px;">${esc(q.prompt)}</h3>
+              </div>
             </div>
-          </div>
-          <div class="form-group">
-            <label class="form-label" for="transInput">Jawaban ${esc(learner.name)}:</label>
-            <textarea class="textarea" id="transInput" rows="3" placeholder="Ketik jawabanmu di sini..."></textarea>
-          </div>
-          <div style="display:flex;gap:10px;flex-wrap:wrap;">
-            <button class="btn btn-primary" data-action="check-translation" data-ref="${esc(refAnswer)}" data-keywords="${esc((q.keywords || []).join('|'))}" data-dir="${esc(q.direction)}">Periksa & Lihat Pembahasan</button>
-            <button class="btn btn-secondary" data-action="practice-next">Soal Berikutnya →</button>
-          </div>
-          ${ui.practiceFeedback ? `
-            <div class="feedback-box ${ui.practiceFeedback.ok ? 'ok' : 'info'}">
-              <strong>${ui.practiceFeedback.ok ? `${ICONS.check} Mantap!` : 'Koreksi & Pembahasan:'}</strong> ${esc(ui.practiceFeedback.msg)}
+            <div class="form-group">
+              <label class="form-label" for="transInput">Jawaban ${esc(learner.name)}:</label>
+              <textarea class="textarea" id="transInput" rows="3" placeholder="Ketik jawabanmu di sini..."></textarea>
             </div>
-          ` : ''}
-        </div>
-      `;
+            <div style="display:flex;gap:10px;flex-wrap:wrap;">
+              <button class="btn btn-primary" data-action="check-translation" data-ref="${esc(refAnswer)}" data-keywords="${esc((q.keywords || []).join('|'))}" data-dir="${esc(q.direction)}" ${ui.practiceFeedback ? 'disabled' : ''}>Periksa & Lihat Pembahasan</button>
+              ${ui.practiceFeedback ? `<button class="btn btn-primary" data-action="practice-next">${tp.idx + 1 >= transItems.length ? 'Lihat Hasil Latihan' : 'Soal Berikutnya →'}</button>` : ''}
+            </div>
+            ${ui.practiceFeedback ? `
+              <div class="feedback-box ${ui.practiceFeedback.ok ? 'ok' : 'info'}">
+                <strong>${ui.practiceFeedback.ok ? `${ICONS.check} Mantap!` : 'Koreksi & Pembahasan:'}</strong> ${esc(ui.practiceFeedback.msg)}
+              </div>
+            ` : ''}
+          </div>
+        `;
+      }
     } else {
-      // Turn-based Duo Mode
-      const items = buildVocabPracticeItems(dayData);
-      const q = items[ui.duoIdx % items.length];
-      const turnLearner = state.learners[ui.duoTurn];
-      const isP1 = ui.duoTurn === 'p1';
-      bodyHtml = `
-        <div class="card">
-          <div class="card-header">
-            <div>
-              <span class="badge ${isP1 ? 'badge-p1' : 'badge-p2'}">Giliran: ${esc(turnLearner.name)}</span>
-              <h3 class="card-title" style="margin-top:8px;">${esc(q.prompt)}</h3>
-              <p class="card-sub">${esc(q.sub)}</p>
-            </div>
-            <div style="display:flex;gap:8px;align-items:center;">
-              <span class="badge badge-p1">${esc(state.learners.p1.name)}: ${ui.duoScore.p1}</span>
-              <span class="badge badge-p2">${esc(state.learners.p2.name)}: ${ui.duoScore.p2}</span>
+      // Turn-based Duo Mode with STRICT role locking & Realtime sync
+      if (duo.done || duo.idx >= vocabItems.length) {
+        bodyHtml = `
+          <div class="card" style="border-color:#86efac;text-align:center;padding:28px 20px;">
+            <span class="badge badge-success" style="margin-bottom:10px;">${ICONS.check} Sesi Berdua Selesai</span>
+            <h3 class="card-title" style="font-size:1.2rem;">Latihan Bergantian Day ${state.viewingDay} Selesai!</h3>
+            <p class="card-sub" style="margin-top:8px;">
+              Skor akhir — <strong>${esc(state.learners.p1.name)}: ${duo.score.p1}</strong> · <strong>${esc(state.learners.p2.name)}: ${duo.score.p2}</strong>
+            </p>
+            <div style="margin-top:16px;">
+              <button class="btn btn-secondary" data-action="duo-restart">Mulai Sesi Berdua Baru</button>
             </div>
           </div>
-          <div class="option-list">
-            ${q.options.map(opt => `
-              <button class="option-btn ${ui.duoFeedback && opt === q.answer ? 'correct' : (ui.duoFeedback && ui.duoFeedback.picked === opt && opt !== q.answer ? 'wrong' : '')}"
-                data-action="duo-answer" data-picked="${esc(opt)}" data-answer="${esc(q.answer)}" data-exp="${esc(q.explanation)}" ${ui.duoFeedback ? 'disabled' : ''}>
-                ${esc(opt)}
-              </button>
-            `).join('')}
+        `;
+      } else {
+        const q = vocabItems[duo.idx];
+        const turnLearner = state.learners[duo.turn];
+        const isMyTurn = duo.turn === state.activeLearner;
+        const isP1 = duo.turn === 'p1';
+        bodyHtml = `
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <span class="badge ${isP1 ? 'badge-p1' : 'badge-p2'}">Giliran: ${esc(turnLearner.name)} · Soal ${duo.idx + 1}/${vocabItems.length}</span>
+                <h3 class="card-title" style="margin-top:8px;">${esc(q.prompt)}</h3>
+                <p class="card-sub">${esc(q.sub)}</p>
+              </div>
+              <div style="display:flex;gap:8px;align-items:center;">
+                <span class="badge badge-p1">${esc(state.learners.p1.name)}: ${duo.score.p1}</span>
+                <span class="badge badge-p2">${esc(state.learners.p2.name)}: ${duo.score.p2}</span>
+              </div>
+            </div>
+
+            ${isMyTurn ? `
+              <div class="option-list">
+                ${q.options.map(opt => `
+                  <button class="option-btn ${ui.duoFeedback && opt === q.answer ? 'correct' : (ui.duoFeedback && ui.duoFeedback.picked === opt && opt !== q.answer ? 'wrong' : '')}"
+                    data-action="duo-answer" data-picked="${esc(opt)}" data-answer="${esc(q.answer)}" data-exp="${esc(q.explanation)}" ${ui.duoFeedback ? 'disabled' : ''}>
+                    ${esc(opt)}
+                  </button>
+                `).join('')}
+              </div>
+              ${ui.duoFeedback ? `
+                <div class="feedback-box ${ui.duoFeedback.ok ? 'ok' : 'err'}">
+                  <strong>${ui.duoFeedback.ok ? `${ICONS.check} ${esc(turnLearner.name)} benar!` : `${ICONS.x} ${esc(turnLearner.name)} belum tepat.`}</strong> ${esc(ui.duoFeedback.msg)}
+                </div>
+                <div style="margin-top:12px;">
+                  <button class="btn ${isP1 ? 'btn-p2' : 'btn-primary'}" data-action="duo-next">
+                    ${duo.idx + 1 >= vocabItems.length ? 'Selesaikan Sesi Berdua' : `Serahkan Giliran ke ${esc(isP1 ? state.learners.p2.name : state.learners.p1.name)} →`}
+                  </button>
+                </div>
+              ` : ''}
+            ` : `
+              <div class="waiting-box">
+                <strong>Menunggu giliran ${esc(turnLearner.name)} menjawab...</strong>
+                <div style="margin-top:6px;">Anda sedang login sebagai <strong>${esc(learner.name)}</strong>, jadi bagian <strong>${esc(turnLearner.name)}</strong> terkunci agar tidak saling mengubah. Setelah ${esc(turnLearner.name)} menjawab di perangkatnya, giliran Anda akan otomatis terbuka secara real-time.</div>
+              </div>
+            `}
           </div>
-          ${ui.duoFeedback ? `
-            <div class="feedback-box ${ui.duoFeedback.ok ? 'ok' : 'err'}">
-              <strong>${ui.duoFeedback.ok ? `${ICONS.check} ${esc(turnLearner.name)} benar!` : `${ICONS.x} ${esc(turnLearner.name)} belum tepat.`}</strong> ${esc(ui.duoFeedback.msg)}
-            </div>
-            <div style="margin-top:12px;">
-              <button class="btn ${isP1 ? 'btn-p2' : 'btn-primary'}" data-action="duo-next">
-                Lanjut ke Giliran ${esc(isP1 ? state.learners.p2.name : state.learners.p1.name)} →
-              </button>
-            </div>
-          ` : ''}
-        </div>
-      `;
+        `;
+      }
     }
 
     return `
       <div class="stack-16">
         <div class="card" style="padding:14px 18px;">
           <div class="tabs" style="margin-bottom:0;border-bottom:none;padding-bottom:0;">
-            <button class="tab-btn ${ui.practiceTab === 'vocab' ? 'active' : ''}" data-action="practice-tab" data-tab="vocab">A. Vocabulary Practice</button>
-            <button class="tab-btn ${ui.practiceTab === 'grammar' ? 'active' : ''}" data-action="practice-tab" data-tab="grammar">B. Grammar Practice</button>
-            <button class="tab-btn ${ui.practiceTab === 'translation' ? 'active' : ''}" data-action="practice-tab" data-tab="translation">C. Translation Practice</button>
-            <button class="tab-btn ${ui.practiceTab === 'duo' ? 'active' : ''}" data-action="practice-tab" data-tab="duo">D. Latihan Bergantian Berdua</button>
+            <button class="tab-btn ${ui.practiceTab === 'vocab' ? 'active' : ''}" data-action="practice-tab" data-tab="vocab">A. Vocabulary ${badgeFor(prog.vocab, vocabItems.length)}</button>
+            <button class="tab-btn ${ui.practiceTab === 'grammar' ? 'active' : ''}" data-action="practice-tab" data-tab="grammar">B. Grammar ${badgeFor(prog.grammar, grammarItems.length)}</button>
+            <button class="tab-btn ${ui.practiceTab === 'translation' ? 'active' : ''}" data-action="practice-tab" data-tab="translation">C. Translation ${badgeFor(prog.translation, transItems.length)}</button>
+            <button class="tab-btn ${ui.practiceTab === 'duo' ? 'active' : ''}" data-action="practice-tab" data-tab="duo">D. Bergantian Berdua ${badgeFor(duo, vocabItems.length)}</button>
           </div>
         </div>
         ${bodyHtml}
@@ -1571,14 +1764,24 @@
   }
 
   // ==================== VIEW 6: CONVERSATION ====================
+  function ensureConvState(dayNum) {
+    if (!state.conversations) state.conversations = {};
+    if (!state.conversations[dayNum]) {
+      state.conversations[dayNum] = { turnIdx: 0, log: [] };
+    }
+    return state.conversations[dayNum];
+  }
+
   function renderConversation() {
     const dayData = getDayData(state.viewingDay);
     const conv = dayData.conversation;
     const turns = conv.turns || [];
-    const currentTurn = turns[ui.convTurnIdx];
-    const isFinished = ui.convTurnIdx >= turns.length;
+    const convState = ensureConvState(state.viewingDay);
+    const currentTurn = turns[convState.turnIdx];
+    const isFinished = convState.turnIdx >= turns.length;
 
     const responderId = currentTurn ? (currentTurn.speaker === 1 ? 'p2' : 'p1') : 'p1';
+    const isMyTurn = !isFinished && responderId === state.activeLearner;
     const promptSpeakerName = currentTurn ? (currentTurn.speaker === 1 ? state.learners.p1.name : state.learners.p2.name) : '';
     const responderName = state.learners[responderId].name;
 
@@ -1587,7 +1790,7 @@
         <div class="card">
           <div class="card-header">
             <div>
-              <span class="badge badge-p1">Day ${dayData.day} Conversation</span>
+              <span class="badge badge-p1">Day ${dayData.day} Conversation · Giliran ${Math.min(convState.turnIdx + 1, turns.length)}/${turns.length}</span>
               <h2 class="card-title" style="margin-top:6px;">${esc(conv.title)}</h2>
               <p class="card-sub">${esc(conv.context)}</p>
             </div>
@@ -1595,7 +1798,7 @@
           </div>
 
           <div class="dialogue-box" style="margin-bottom:16px;">
-            ${ui.convLog.map(entry => `
+            ${convState.log.map(entry => `
               <div class="bubble ${entry.speaker === 1 ? 'p1' : 'p2'}">
                 <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
                   <div class="bubble-speaker">${esc(entry.name)}</div>
@@ -1616,10 +1819,10 @@
             ` : ''}
           </div>
 
-          ${!isFinished ? `
+          ${!isFinished ? (isMyTurn ? `
             <div style="border-top:1px solid var(--border);padding-top:14px;">
               <div style="margin-bottom:8px;">
-                <span class="badge ${responderId === 'p1' ? 'badge-p1' : 'badge-p2'}">Giliran Menjawab: ${esc(responderName)}</span>
+                <span class="badge ${responderId === 'p1' ? 'badge-p1' : 'badge-p2'}">Giliran Anda (${esc(responderName)})</span>
                 <span class="card-sub" style="margin-left:8px;">Petunjuk: ${esc(currentTurn.hint)}</span>
               </div>
 
@@ -1632,7 +1835,7 @@
               </div>
 
               <div class="form-group">
-                <label class="form-label" for="convFreeInput">Atau ketik respons bahasa Inggrismu sendiri (${esc(responderName)}):</label>
+                <label class="form-label" for="convFreeInput">Atau jawab langsung dengan suara / ketik respons bahasa Inggris (${esc(responderName)}):</label>
                 <div style="display:flex;gap:8px;flex-wrap:wrap;">
                   <input type="text" class="input" id="convFreeInput" placeholder="Ketik jawaban bahasa Inggris..." style="flex:1;min-width:220px;" />
                   <button class="btn btn-secondary btn-mic ${ui.speechActiveKey === 'conv-free' ? 'listening' : ''}" data-action="mic-conv" title="Jawab dengan suara (American English)">
@@ -1643,6 +1846,11 @@
               </div>
             </div>
           ` : `
+            <div class="waiting-box">
+              <strong>Menunggu giliran ${esc(responderName)} menjawab...</strong>
+              <div style="margin-top:6px;">Anda sedang masuk sebagai <strong>${esc(getLearner().name)}</strong>. Bagian <strong>${esc(responderName)}</strong> dikunci agar setiap peserta hanya menjawab gilirannya sendiri. Begitu ${esc(responderName)} merespons di perangkatnya, balasan akan muncul otomatis secara real-time.</div>
+            </div>
+          `) : `
             <div class="feedback-box ok">
               <strong>${ICONS.check} Simulasi percakapan Day ${dayData.day} selesai!</strong> Kerja bagus untuk ${esc(state.learners.p1.name)} dan ${esc(state.learners.p2.name)}.
             </div>
@@ -2243,16 +2451,16 @@
       <div class="stack-16">
         <div class="grid-2">
           <div class="card">
-            <div class="card-title" style="margin-bottom:12px;">Profil Dua Peserta</div>
+            <div class="card-title" style="margin-bottom:12px;">Akun Saya (${esc(getLearner().name)})</div>
             <div class="form-group">
-              <label class="form-label" for="nameP1Input">Nama Peserta 1</label>
-              <input type="text" class="input" id="nameP1Input" value="${esc(state.learners.p1.name)}" />
+              <label class="form-label" for="myNameInput">Nama Tampilan</label>
+              <input type="text" class="input" id="myNameInput" value="${esc(getLearner().name)}" />
             </div>
             <div class="form-group">
-              <label class="form-label" for="nameP2Input">Nama Peserta 2</label>
-              <input type="text" class="input" id="nameP2Input" value="${esc(state.learners.p2.name)}" />
+              <label class="form-label" for="myPinInput">PIN Login (4–6 digit angka)</label>
+              <input type="password" inputmode="numeric" maxlength="6" class="input" id="myPinInput" value="${esc((state.pins && state.pins[state.activeLearner]) || '')}" placeholder="Contoh: 1111" />
             </div>
-            <button class="btn btn-primary" data-action="save-names">Simpan Nama Peserta</button>
+            <button class="btn btn-primary" data-action="save-names">Simpan Nama & PIN Saya</button>
           </div>
 
           <div class="card">
@@ -2387,15 +2595,17 @@
     });
     document.getElementById('sidebarOverlay').addEventListener('click', closeMobileSidebar);
 
-    // Topbar learner switcher
-    ['switchP1', 'switchP2'].forEach(id => {
-      document.getElementById(id).addEventListener('click', e => {
-        state.activeLearner = e.currentTarget.dataset.learner;
-        ui.reviewIdx = 0;
-        ui.reviewFlipped = false;
-        saveState();
-        render();
-      });
+    // 2-Account PIN Auth & Logout
+    document.getElementById('logoutBtn').addEventListener('click', () => {
+      setLoggedInAccount(null);
+      authSelectedAccount = state.activeLearner;
+      openAuthScreen();
+    });
+    document.getElementById('authPickP1').addEventListener('click', () => selectAuthAccount('p1'));
+    document.getElementById('authPickP2').addEventListener('click', () => selectAuthAccount('p2'));
+    document.getElementById('authSubmitBtn').addEventListener('click', attemptPinLogin);
+    document.getElementById('authPinInput').addEventListener('keydown', e => {
+      if (e.key === 'Enter') attemptPinLogin();
     });
 
     // Modal controls
@@ -2482,6 +2692,7 @@
         render();
       } else if (action === 'toggle-mastery') {
         const pid = el.dataset.learner;
+        if (pid !== state.activeLearner) return;
         const wordKey = el.dataset.word;
         const dayNum = parseInt(el.dataset.day, 10);
         const learner = state.learners[pid];
@@ -2509,14 +2720,38 @@
         const ok = picked === answer;
         ui.practiceFeedback = { ok: ok, picked: picked, msg: el.dataset.exp };
         const learner = getLearner();
-        ensureDailySteps(learner, state.viewingDay).practice = true;
+        const tp = ensurePracticeProgress(learner, state.viewingDay)[ui.practiceTab];
+        if (ok) tp.correct += 1;
         learner.practiceHistory.push({ day: state.viewingDay, type: ui.practiceTab, score: ok ? 100 : 0, total: 1, date: formatDate() });
         saveState();
         render();
       } else if (action === 'practice-next') {
-        ui.practiceIndex += 1;
+        const learner = getLearner();
+        const dayData = getDayData(state.viewingDay);
+        const totals = {
+          vocab: buildVocabPracticeItems(dayData).length,
+          grammar: (dayData.grammar || []).length,
+          translation: (dayData.translation || []).length
+        };
+        const tp = ensurePracticeProgress(learner, state.viewingDay)[ui.practiceTab];
+        tp.idx += 1;
+        if (tp.idx >= totals[ui.practiceTab]) {
+          tp.done = true;
+          ensureDailySteps(learner, state.viewingDay).practice = true;
+          showToast(`Latihan ${ui.practiceTab} Day ${state.viewingDay} selesai!`, 'success');
+        }
         ui.practiceOrderSelected = [];
         ui.practiceFeedback = null;
+        saveState();
+        render();
+      } else if (action === 'practice-restart') {
+        const learner = getLearner();
+        const tabKey = el.dataset.tab;
+        const prog = ensurePracticeProgress(learner, state.viewingDay);
+        prog[tabKey] = { idx: 0, correct: 0, done: false };
+        ui.practiceOrderSelected = [];
+        ui.practiceFeedback = null;
+        saveState();
         render();
       } else if (action === 'order-add') {
         ui.practiceOrderSelected.push(parseInt(el.dataset.idx, 10));
@@ -2530,12 +2765,13 @@
         render();
       } else if (action === 'order-check') {
         const dayData = getDayData(state.viewingDay);
-        const q = dayData.grammar[ui.practiceIndex % dayData.grammar.length];
+        const learner = getLearner();
+        const tp = ensurePracticeProgress(learner, state.viewingDay).grammar;
+        const q = dayData.grammar[tp.idx];
         const built = ui.practiceOrderSelected.map(i => q.words[i]).join(' ');
         const ok = built.trim().toLowerCase() === el.dataset.answer.trim().toLowerCase();
         ui.practiceFeedback = { ok: ok, msg: el.dataset.exp };
-        const learner = getLearner();
-        ensureDailySteps(learner, state.viewingDay).practice = true;
+        if (ok) tp.correct += 1;
         learner.practiceHistory.push({ day: state.viewingDay, type: 'grammar-order', score: ok ? 100 : 0, total: 1, date: formatDate() });
         saveState();
         render();
@@ -2546,62 +2782,79 @@
         const res = evaluateFreeEnglish(val, kws, el.dataset.ref, el.dataset.dir);
         ui.practiceFeedback = res;
         const learner = getLearner();
-        ensureDailySteps(learner, state.viewingDay).practice = true;
+        const tp = ensurePracticeProgress(learner, state.viewingDay).translation;
+        if (res.ok) tp.correct += 1;
         learner.practiceHistory.push({ day: state.viewingDay, type: 'translation', score: res.ok ? 100 : 50, total: 1, date: formatDate() });
         saveState();
         render();
       } else if (action === 'duo-answer') {
+        const duo = ensureDuoSession(state.viewingDay);
+        if (duo.turn !== state.activeLearner) return;
         const picked = el.dataset.picked;
         const answer = el.dataset.answer;
         const ok = picked === answer;
         ui.duoFeedback = { ok: ok, picked: picked, msg: el.dataset.exp };
-        ui.duoScore.total += 1;
-        if (ok) ui.duoScore[ui.duoTurn] += 1;
-        const turnLearner = state.learners[ui.duoTurn];
-        ensureDailySteps(turnLearner, state.viewingDay).practice = true;
+        if (ok) duo.score[duo.turn] += 1;
+        const turnLearner = state.learners[duo.turn];
         turnLearner.practiceHistory.push({ day: state.viewingDay, type: 'duo', score: ok ? 100 : 0, total: 1, date: formatDate() });
         saveState();
         render();
       } else if (action === 'duo-next') {
-        ui.duoTurn = ui.duoTurn === 'p1' ? 'p2' : 'p1';
-        ui.duoIdx += 1;
+        const duo = ensureDuoSession(state.viewingDay);
+        const total = buildVocabPracticeItems(getDayData(state.viewingDay)).length;
+        duo.idx += 1;
+        duo.turn = duo.turn === 'p1' ? 'p2' : 'p1';
+        if (duo.idx >= total) {
+          duo.done = true;
+          ensureDailySteps(state.learners.p1, state.viewingDay).practice = true;
+          ensureDailySteps(state.learners.p2, state.viewingDay).practice = true;
+        }
         ui.duoFeedback = null;
+        saveState();
+        render();
+      } else if (action === 'duo-restart') {
+        state.duoSessions[state.viewingDay] = { turn: 'p1', idx: 0, score: { p1: 0, p2: 0 }, done: false };
+        ui.duoFeedback = null;
+        saveState();
         render();
       } else if (action === 'conv-pick') {
         const dayData = getDayData(state.viewingDay);
-        const turn = dayData.conversation.turns[ui.convTurnIdx];
+        const convState = ensureConvState(state.viewingDay);
+        const turn = dayData.conversation.turns[convState.turnIdx];
         const responderId = el.dataset.responder;
-        ui.convLog.push({ speaker: turn.speaker, name: turn.speaker === 1 ? state.learners.p1.name : state.learners.p2.name, text: turn.line });
-        ui.convLog.push({ speaker: responderId === 'p1' ? 1 : 2, name: state.learners[responderId].name, text: el.dataset.text });
-        ui.convTurnIdx += 1;
-        ui.convFeedback = { ok: true, msg: 'Respons natural! Tekan tombol ${ICONS.volume} untuk berlatih pengucapannya.' };
-        ensureDailySteps(state.learners.p1, state.viewingDay).practice = true;
-        ensureDailySteps(state.learners.p2, state.viewingDay).practice = true;
+        if (responderId !== state.activeLearner) return;
+        convState.log.push({ speaker: turn.speaker, name: turn.speaker === 1 ? state.learners.p1.name : state.learners.p2.name, text: turn.line });
+        convState.log.push({ speaker: responderId === 'p1' ? 1 : 2, name: state.learners[responderId].name, text: el.dataset.text });
+        convState.turnIdx += 1;
+        ui.convFeedback = { ok: true, msg: 'Respons tersimpan & dikirim ke partner secara real-time!' };
+        ensureDailySteps(state.learners[responderId], state.viewingDay).practice = true;
         saveState();
         render();
       } else if (action === 'conv-free') {
         const inp = document.getElementById('convFreeInput');
         const val = inp ? inp.value.trim() : '';
         const dayData = getDayData(state.viewingDay);
-        const turn = dayData.conversation.turns[ui.convTurnIdx];
+        const convState = ensureConvState(state.viewingDay);
+        const turn = dayData.conversation.turns[convState.turnIdx];
         const responderId = el.dataset.responder;
+        if (responderId !== state.activeLearner) return;
         const res = evaluateFreeEnglish(val, [], turn.choices[0]);
         if (!val) {
           ui.convFeedback = res;
           render();
           return;
         }
-        ui.convLog.push({ speaker: turn.speaker, name: turn.speaker === 1 ? state.learners.p1.name : state.learners.p2.name, text: turn.line });
-        ui.convLog.push({ speaker: responderId === 'p1' ? 1 : 2, name: state.learners[responderId].name, text: val });
-        ui.convTurnIdx += 1;
+        convState.log.push({ speaker: turn.speaker, name: turn.speaker === 1 ? state.learners.p1.name : state.learners.p2.name, text: turn.line });
+        convState.log.push({ speaker: responderId === 'p1' ? 1 : 2, name: state.learners[responderId].name, text: val });
+        convState.turnIdx += 1;
         ui.convFeedback = res;
         ensureDailySteps(state.learners[responderId], state.viewingDay).practice = true;
         saveState();
         render();
       } else if (action === 'conv-reset') {
-        ui.convTurnIdx = 0;
-        ui.convLog = [];
+        state.conversations[state.viewingDay] = { turnIdx: 0, log: [] };
         ui.convFeedback = null;
+        saveState();
         render();
       } else if (action === 'review-tab') {
         ui.reviewTab = el.dataset.tab;
@@ -2671,12 +2924,20 @@
           pushStateToCloud().then(() => showToast('Progres berhasil disinkronkan ke Supabase.', 'success'));
         }
       } else if (action === 'save-names') {
-        const n1 = (document.getElementById('nameP1Input').value || '').trim() || 'Fadil';
-        const n2 = (document.getElementById('nameP2Input').value || '').trim() || 'Nana';
-        state.learners.p1.name = n1;
-        state.learners.p2.name = n2;
+        const pid = state.activeLearner;
+        const newName = (document.getElementById('myNameInput').value || '').trim() || (pid === 'p1' ? 'Fadil' : 'Nana');
+        const newPin = (document.getElementById('myPinInput').value || '').trim();
+        if (newPin && !/^\d{4,6}$/.test(newPin)) {
+          showToast('PIN harus terdiri dari 4 sampai 6 digit angka.', 'error');
+          return;
+        }
+        state.learners[pid].name = newName;
+        if (newPin) {
+          if (!state.pins) state.pins = { p1: '1111', p2: '2222' };
+          state.pins[pid] = newPin;
+        }
         saveState();
-        showToast('Nama peserta berhasil disimpan.', 'success');
+        showToast(`Profil & PIN ${newName} berhasil disimpan.`, 'success');
         render();
       } else if (action === 'export-data') {
         exportProgressJson();
@@ -2928,7 +3189,14 @@
   // ==================== INIT ====================
   window.addEventListener('DOMContentLoaded', () => {
     setupEvents();
-    render();
+    const logged = getLoggedInAccount();
+    if (logged) {
+      state.activeLearner = logged;
+      render();
+    } else {
+      render();
+      openAuthScreen();
+    }
     initSupabaseSync(false);
   });
 })();

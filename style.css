@@ -1086,3 +1086,90 @@ body[data-theme="p2"] .textarea:focus {
   color: #991b1b;
   text-decoration: underline wavy #dc2626;
 }
+
+/* Lightweight 2-Account PIN Login Screen */
+.auth-screen {
+  position: fixed;
+  inset: 0;
+  background: var(--bg);
+  z-index: 90;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.auth-screen.open {
+  display: flex;
+}
+
+.auth-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  padding: 28px 24px;
+  max-width: 440px;
+  width: 100%;
+  box-shadow: 0 18px 40px rgba(15, 23, 42, 0.08);
+  text-align: center;
+}
+
+.account-choice-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin: 18px 0;
+}
+
+.account-choice {
+  border: 2px solid var(--border);
+  background: var(--surface);
+  border-radius: 14px;
+  padding: 16px 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  transition: all 0.15s ease;
+}
+
+.account-choice.selected-p1 {
+  border-color: var(--p1);
+  background: var(--p1-soft);
+}
+
+.account-choice.selected-p2 {
+  border-color: var(--p2);
+  background: var(--p2-soft);
+}
+
+.account-avatar {
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  font-size: 1.1rem;
+  color: #fff;
+}
+
+.account-avatar.p1 { background: var(--p1); }
+.account-avatar.p2 { background: var(--p2); }
+
+.waiting-box {
+  padding: 16px;
+  border-radius: 12px;
+  border: 1.5px dashed var(--border);
+  background: var(--surface-soft);
+  text-align: center;
+  color: var(--text-muted);
+  font-size: 0.9rem;
+}
+
+.active-account-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}

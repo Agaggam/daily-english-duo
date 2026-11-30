@@ -60,9 +60,9 @@
         <div class="topbar-right">
           <span class="sync-pill offline" id="syncStatusPill" title="Status Sinkronisasi Supabase">Lokal</span>
           <span class="day-pill" id="topbarDayPill">Day 1 · Beginner</span>
-          <div class="learner-switcher" role="group" aria-label="Pilih Peserta Aktif">
-            <button class="switcher-btn active-p1" id="switchP1" data-learner="p1">Fadil</button>
-            <button class="switcher-btn" id="switchP2" data-learner="p2">Nana</button>
+          <div class="active-account-bar">
+            <span class="badge badge-p1" id="activeUserPill">Fadil</span>
+            <button class="btn btn-secondary btn-sm" id="logoutBtn" title="Ganti akun dengan PIN">Ganti Akun</button>
           </div>
         </div>
       </header>
@@ -80,6 +80,39 @@
         <button class="btn btn-secondary" id="modalCancel">Batal</button>
         <button class="btn btn-danger" id="modalConfirm">Ya, Lanjutkan</button>
       </div>
+    </div>
+  </div>
+
+
+  <!-- 2-Account PIN Login Screen (Fadil & Nana) -->
+  <div class="auth-screen" id="authScreen" role="dialog" aria-modal="true" aria-label="Masuk Akun">
+    <div class="auth-card">
+      <div class="brand-icon" style="margin:0 auto 12px;width:46px;height:46px;">
+        <svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
+      </div>
+      <h2 style="font-size:1.25rem;font-weight:800;">Masuk ke Daily English Duo</h2>
+      <p class="card-sub" style="margin-top:4px;">Pilih akun Anda agar progres Fadil dan Nana tetap terpisah dan tidak saling mengubah.</p>
+
+      <div class="account-choice-grid">
+        <button class="account-choice selected-p1" id="authPickP1" data-pick="p1" type="button">
+          <div class="account-avatar p1" id="authAvatarP1">F</div>
+          <strong id="authNameP1">Fadil</strong>
+          <span class="badge badge-p1">Tema Biru</span>
+        </button>
+        <button class="account-choice" id="authPickP2" data-pick="p2" type="button">
+          <div class="account-avatar p2" id="authAvatarP2">N</div>
+          <strong id="authNameP2">Nana</strong>
+          <span class="badge badge-p2">Tema Pink</span>
+        </button>
+      </div>
+
+      <div class="form-group" style="text-align:left;">
+        <label class="form-label" for="authPinInput">Masukkan PIN 4 Digit (<span id="authSelectedLabel">Fadil</span>):</label>
+        <input type="password" inputmode="numeric" maxlength="6" class="input" id="authPinInput" placeholder="Masukkan PIN..." autocomplete="off" />
+      </div>
+      <div id="authErrorMsg" style="color:var(--danger);font-size:0.83rem;margin-bottom:10px;min-height:18px;"></div>
+      <button class="btn btn-primary" id="authSubmitBtn" style="width:100%;">Masuk</button>
+      <p class="card-sub" style="margin-top:12px;font-size:0.78rem;">PIN bawaan: Fadil <strong>1111</strong> · Nana <strong>2222</strong> (bisa diubah masing-masing di menu Settings).</p>
     </div>
   </div>
 
