@@ -26,7 +26,7 @@
       } catch (e) { }
     })();
   </script>
-  <link rel="stylesheet" href="style.css?v=1.8" />
+  <link rel="stylesheet" href="style.css?v=2.0" />
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.1/dist/umd/supabase.min.js"></script>
 </head>
@@ -140,14 +140,18 @@
     <div class="main-area">
       <header class="topbar">
         <div class="topbar-left">
-          <button class="menu-toggle" id="menuToggle" type="button" aria-label="Buka atau Tutup Menu Navigasi"
-            aria-expanded="true" aria-controls="sidebar" title="Toggle Menu Navigasi">
-            <span class="hamburger-lines" aria-hidden="true">
-              <span></span>
-              <span></span>
-              <span></span>
-            </span>
-          </button>
+          <!--
+            From Uiverse.io by vinodjangid07 - https://uiverse.io/vinodjangid07/tame-eagle-29
+            MIT License, Copyright (c) vinodjangid07 (Vinod Jangid)
+          -->
+          <div class="uiverse-hamburger-wrap">
+            <input class="uiverse-hamburger-checkbox" id="menuToggleCheckbox" type="checkbox" aria-label="Buka atau Tutup Menu Navigasi" />
+            <label class="uiverse-hamburger-toggle" id="menuToggle" for="menuToggleCheckbox" aria-expanded="true" aria-controls="sidebar" title="Toggle Menu Navigasi">
+              <span id="uiverseBar1" class="uiverse-hamburger-bar"></span>
+              <span id="uiverseBar2" class="uiverse-hamburger-bar"></span>
+              <span id="uiverseBar3" class="uiverse-hamburger-bar"></span>
+            </label>
+          </div>
           <div class="page-title-wrap">
             <h1 id="pageTitle">Dashboard</h1>
             <p id="pageSubtitle">Ringkasan perkembangan belajar Fadil dan Nana</p>
@@ -263,9 +267,9 @@
 
   <div class="toast-container" id="toastContainer"></div>
 
-  <script src="config.js?v=1.8"></script>
-  <script src="data.js?v=1.8"></script>
-  <script src="script.js?v=1.8"></script>
+  <script src="config.js?v=2.0"></script>
+  <script src="data.js?v=2.0"></script>
+  <script src="script.js?v=2.0"></script>
 </body>
 
 </html>

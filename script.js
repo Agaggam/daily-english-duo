@@ -50,6 +50,21 @@
     `;
   }
 
+  // From Uiverse.io by Javierrocadev - https://uiverse.io/Javierrocadev/nasty-jellyfish-18
+  // MIT License, Copyright (c) Javierrocadev (Javier Roca)
+  function renderUiverseSelect(id, optionsHtml, ariaLabel) {
+    return `
+      <div class="uiverse-select-wrap">
+        <svg class="uiverse-select-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+          <path stroke-width="4" stroke-linejoin="round" stroke-linecap="round" fill="none" d="M60.7,53.6,50,64.3m0,0L39.3,53.6M50,64.3V35.7m0,46.4A32.1,32.1,0,1,1,82.1,50,32.1,32.1,0,0,1,50,82.1Z"></path>
+        </svg>
+        <select class="uiverse-select" id="${esc(id)}" aria-label="${esc(ariaLabel)}">
+          ${optionsHtml}
+        </select>
+      </div>
+    `;
+  }
+
   const VIEW_META = {
     dashboard: { title: 'Dashboard', subtitle: 'Ringkasan progres harian, status level, dan perbandingan Fadil & Nana' },
     daily: { title: 'Daily Learning', subtitle: 'Alur belajar harian tanpa pengulangan materi antarhari' },
@@ -1176,14 +1191,12 @@
               <p class="card-sub">${esc(dayData.themeId)} — ${esc(dayData.summary)}</p>
             </div>
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-              <select class="select" id="daySelector" style="width:auto;min-width:200px;">
-                ${allDays.map(d => {
+              ${renderUiverseSelect('daySelector', allDays.map(d => {
       const locked = d.day > state.currentDay;
       return `<option value="${d.day}" ${d.day === state.viewingDay ? 'selected' : ''} ${locked ? 'disabled' : ''}>
                     Day ${d.day}: ${esc(d.theme)} ${locked ? '(Terkunci)' : (d.day < state.currentDay ? 'Selesai' : '(Aktif)')}
                   </option>`;
-    }).join('')}
-              </select>
+    }).join(''), 'Pilih Materi Harian')}
             </div>
           </div>
 
@@ -2611,12 +2624,13 @@
 
   function updateHamburgerAria() {
     const toggleBtn = document.getElementById('menuToggle');
-    if (!toggleBtn) return;
+    const checkbox = document.getElementById('menuToggleCheckbox');
     const isMobile = window.innerWidth <= 960;
     const isOpen = isMobile
       ? document.getElementById('sidebar').classList.contains('open')
       : !document.body.classList.contains('sidebar-collapsed');
-    toggleBtn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+    if (toggleBtn) toggleBtn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+    if (checkbox) checkbox.checked = isOpen;
   }
 
   function closeMobileSidebar() {
@@ -2631,7 +2645,7 @@
       if (window.localStorage.getItem(SIDEBAR_COLLAPSE_KEY) === '1') {
         document.body.classList.add('sidebar-collapsed');
       }
-    } catch (e) {}
+    } catch (e) { }
     updateHamburgerAria();
   }
 
@@ -2647,7 +2661,7 @@
       const collapsed = document.body.classList.toggle('sidebar-collapsed');
       try {
         window.localStorage.setItem(SIDEBAR_COLLAPSE_KEY, collapsed ? '1' : '0');
-      } catch (e) {}
+      } catch (e) { }
     }
     updateHamburgerAria();
   }
@@ -2666,7 +2680,8 @@
     });
 
     // Hamburger menu & mobile drawer
-    document.getElementById('menuToggle').addEventListener('click', toggleNavigationPanel);
+    const menuCheckbox = document.getElementById('menuToggleCheckbox');
+    if (menuCheckbox) menuCheckbox.addEventListener('change', toggleNavigationPanel);
     document.getElementById('sidebarOverlay').addEventListener('click', closeMobileSidebar);
     const sidebarCloseBtn = document.getElementById('sidebarCloseBtn');
     if (sidebarCloseBtn) sidebarCloseBtn.addEventListener('click', closeMobileSidebar);
