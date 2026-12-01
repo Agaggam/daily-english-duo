@@ -150,7 +150,7 @@
       if (!raw) return createDefaultState();
       const parsed = JSON.parse(raw);
       const base = createDefaultState();
-      return {
+      const loaded = {
         ...base,
         ...parsed,
         learners: {
@@ -163,6 +163,8 @@
         settings: { ...base.settings, ...(parsed.settings || {}) },
         customDays: Array.isArray(parsed.customDays) ? parsed.customDays : []
       };
+      reconcileAllCompletedDays(loaded);
+      return loaded;
     } catch (e) {
       return createDefaultState();
     }
@@ -316,6 +318,7 @@
     if (Array.isArray(remote.customDays)) {
       state.customDays = remote.customDays;
     }
+    reconcileAllCompletedDays(state);
     try {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     } catch (e) { }
@@ -600,6 +603,37 @@
     };
   }
 
+  function syncLearnerCompletedDay(learner, dayNum) {
+    if (!learner) return false;
+    const steps = ensureDailySteps(learner, dayNum);
+    if (steps.vocab && steps.quiz) {
+      if (!Array.isArray(learner.completedDays)) learner.completedDays = [];
+      if (!learner.completedDays.includes(dayNum)) {
+        learner.completedDays.push(dayNum);
+        learner.completedDays.sort((a, b) => a - b);
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function reconcileAllCompletedDays(targetState) {
+    const st = targetState || state;
+    if (!st || !st.learners) return false;
+    let changed = false;
+    ['p1', 'p2'].forEach(pid => {
+      const learner = st.learners[pid];
+      if (!learner || !learner.dailySteps) return;
+      Object.keys(learner.dailySteps).forEach(dayKey => {
+        const dNum = parseInt(dayKey, 10);
+        if (!isNaN(dNum) && syncLearnerCompletedDay(learner, dNum)) {
+          changed = true;
+        }
+      });
+    });
+    return changed;
+  }
+
   function canAdvanceNextDay() {
     const p1Steps = ensureDailySteps(state.learners.p1, state.currentDay);
     const p2Steps = ensureDailySteps(state.learners.p2, state.currentDay);
@@ -621,11 +655,8 @@
       const steps = ensureDailySteps(learner, state.currentDay);
       if (steps.vocab || steps.quiz) {
         registerDayVocabForLearner(learner, state.currentDay);
-        if (!learner.completedDays.includes(state.currentDay)) {
-          learner.completedDays.push(state.currentDay);
-          learner.completedDays.sort((a, b) => a - b);
-        }
       }
+      syncLearnerCompletedDay(learner, state.currentDay);
     });
 
     if (state.currentDay >= maxDay) {
@@ -1214,32 +1245,9 @@
               </div>
             </div>
 
-            ${hasSentences ? `
-              <div class="step-row ${steps.sentences ? 'done' : ''}">
-                <div>
-                  <strong>2. Hafalan Kalimat & Dialog (Daily English Sentences)</strong>
-                  <div class="card-sub">Materi khusus setiap 2 hari — ${dayData.sentences.items.length} kalimat natural + dialog 2 orang</div>
-                </div>
-                <div style="display:flex;gap:8px;">
-                  <button class="btn btn-secondary btn-sm" data-action="go-view" data-view="sentences">Buka Kalimat</button>
-                  <button class="btn ${steps.sentences ? 'btn-success' : 'btn-primary'} btn-sm" data-action="mark-sentences-done">
-                    ${steps.sentences ? `${ICONS.check} Selesai` : 'Tandai Selesai'}
-                  </button>
-                </div>
-              </div>
-            ` : `
-              <div class="step-row">
-                <div>
-                  <strong>2. Daily English Sentences (Jadwal Setiap 2 Hari)</strong>
-                  <div class="card-sub">Hari ganjil fokus pada kosakata, latihan, dan percakapan. Paket kalimat baru hadir di Day ${dayData.day + 1}.</div>
-                </div>
-                <button class="btn btn-secondary btn-sm" data-action="go-view" data-view="sentences">Lihat Arsip Kalimat</button>
-              </div>
-            `}
-
             <div class="step-row ${steps.practice ? 'done' : ''}">
               <div>
-                <strong>3. Latihan Interaktif & Percakapan Berdua</strong>
+                <strong>2. Latihan Interaktif & Percakapan Berdua</strong>
                 <div class="card-sub">Kerjakan Practice (Vocabulary, Grammar, Translation, Duo) & Conversation</div>
               </div>
               <div style="display:flex;gap:8px;">
@@ -1250,7 +1258,7 @@
 
             <div class="step-row ${steps.quiz ? 'done' : ''}">
               <div>
-                <strong>4. Selesaikan Mini Quiz Day ${dayData.day}</strong>
+                <strong>3. Selesaikan Mini Quiz Day ${dayData.day}</strong>
                 <div class="card-sub">Wajib dikerjakan untuk membuktikan pemahaman sebelum lanjut ke Day ${dayData.day + 1}</div>
               </div>
               ${renderAmongQuizBtn(steps.quiz ? 'ulang' : 'play', 'now!', 'data-action="go-view" data-view="quiz" title="' + (steps.quiz ? 'Ulangi Mini Quiz' : 'Mulai Mini Quiz') + '"')}
@@ -1262,7 +1270,7 @@
               ${isCurrentDay
         ? (readyNext
           ? `${ICONS.check} Syarat terpenuhi! Tekan <strong>Next Day</strong> untuk memuat materi baru Day ${state.currentDay + 1}.`
-          : `Selesaikan langkah <strong>1 (Kosakata)</strong> dan <strong>4 (Mini Quiz)</strong> untuk membuka tombol Next Day.`)
+          : `Selesaikan langkah <strong>1 (Kosakata)</strong> dan <strong>3 (Mini Quiz)</strong> untuk membuka tombol Next Day.`)
         : `Anda sedang melihat arsip Day ${dayData.day}. Kembali ke Day ${state.currentDay} untuk melanjutkan progres.`}
             </div>
             <div style="display:flex;gap:10px;flex-wrap:wrap;">
@@ -1271,6 +1279,24 @@
             </div>
           </div>
         </div>
+
+        ${hasSentences ? `
+          <div class="card">
+            <div class="card-header" style="margin-bottom:10px;">
+              <div>
+                <span class="badge ${steps.sentences ? 'badge-success' : 'badge-neutral'}">Jadwal Setiap 2 Hari</span>
+                <h3 class="card-title" style="margin-top:6px;">Daily English Sentences — Day ${dayData.day}</h3>
+                <p class="card-sub">Bagian terpisah setiap 2 hari (${dayData.sentences.items.length} kalimat natural + dialog 2 orang)</p>
+              </div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <button class="btn btn-secondary btn-sm" data-action="go-view" data-view="sentences">Buka Kalimat</button>
+                <button class="btn ${steps.sentences ? 'btn-success' : 'btn-primary'} btn-sm" data-action="mark-sentences-done">
+                  ${steps.sentences ? `${ICONS.check} Selesai` : 'Tandai Selesai'}
+                </button>
+              </div>
+            </div>
+          </div>
+        ` : ''}
 
         <div class="card">
           <div class="card-header">
@@ -2623,13 +2649,11 @@
   const SIDEBAR_COLLAPSE_KEY = 'daily_english_duo_sidebar_collapsed_v1';
 
   function updateHamburgerAria() {
-    const toggleBtn = document.getElementById('menuToggle');
     const checkbox = document.getElementById('menuToggleCheckbox');
     const isMobile = window.innerWidth <= 960;
     const isOpen = isMobile
       ? document.getElementById('sidebar').classList.contains('open')
       : !document.body.classList.contains('sidebar-collapsed');
-    if (toggleBtn) toggleBtn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
     if (checkbox) checkbox.checked = isOpen;
   }
 
@@ -2783,6 +2807,7 @@
         const steps = ensureDailySteps(learner, state.viewingDay);
         steps.vocab = true;
         registerDayVocabForLearner(learner, state.viewingDay);
+        syncLearnerCompletedDay(learner, state.viewingDay);
         saveState();
         showToast(`Kosakata Day ${state.viewingDay} ditandai selesai untuk ${learner.name}.`, 'success');
         render();
@@ -3219,6 +3244,7 @@
     qs.evalResults = evalResults;
 
     ensureDailySteps(learner, qs.day).quiz = true;
+    syncLearnerCompletedDay(learner, qs.day);
     learner.quizHistory.push({
       day: qs.day,
       score: score,
