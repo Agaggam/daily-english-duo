@@ -1909,6 +1909,78 @@ tbody tr:hover {
   width: 100%;
 }
 
+/*
+  From Uiverse.io by barisdogansutcu - https://uiverse.io/barisdogansutcu/big-moose-69
+  MIT License, Copyright (c) barisdogansutcu (Barış Doğan Sütçü)
+*/
+.among-quiz-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 0 16px 0 10px;
+  height: 44px;
+  color: #ffffff;
+  text-shadow: 2px 2px rgb(116, 116, 116);
+  text-transform: uppercase;
+  cursor: pointer;
+  border: 2px solid #000000;
+  letter-spacing: 1px;
+  font-family: var(--font-heading);
+  font-weight: 800;
+  font-size: 16px;
+  background-color: hsl(49deg 98% 60%);
+  border-radius: 50px;
+  position: relative;
+  overflow: hidden;
+  transition: all 0.5s ease;
+  box-shadow: 0 3px 0 #000000;
+  flex-shrink: 0;
+}
+
+.among-quiz-btn:active {
+  transform: scale(0.92);
+  transition: all 100ms ease;
+}
+
+.among-quiz-btn svg {
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  transition: all 0.5s ease;
+  z-index: 2;
+}
+
+.among-quiz-btn .play {
+  transition: all 0.5s ease;
+  transition-delay: 300ms;
+}
+
+.among-quiz-btn:hover svg,
+.among-quiz-btn:focus-visible svg {
+  transform: scale(3) translate(50%);
+}
+
+.among-quiz-btn .now {
+  position: absolute;
+  left: 0;
+  transform: translateX(-110%);
+  transition: all 0.5s ease;
+  z-index: 2;
+}
+
+.among-quiz-btn:hover .now,
+.among-quiz-btn:focus-visible .now {
+  transform: translateX(12px);
+  transition-delay: 300ms;
+}
+
+.among-quiz-btn:hover .play,
+.among-quiz-btn:focus-visible .play {
+  transform: translateX(220%);
+  transition-delay: 300ms;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
