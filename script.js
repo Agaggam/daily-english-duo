@@ -204,16 +204,22 @@
   }
 
   function selectAuthAccount(pid) {
-    authSelectedAccount = pid;
+    authSelectedAccount = pid === 'p2' ? 'p2' : 'p1';
     const p1Btn = document.getElementById('authPickP1');
     const p2Btn = document.getElementById('authPickP2');
     if (p1Btn && p2Btn) {
-      p1Btn.className = 'account-choice' + (pid === 'p1' ? ' selected-p1' : '');
-      p2Btn.className = 'account-choice' + (pid === 'p2' ? ' selected-p2' : '');
+      p1Btn.className = 'account-choice' + (authSelectedAccount === 'p1' ? ' selected-p1' : '');
+      p2Btn.className = 'account-choice' + (authSelectedAccount === 'p2' ? ' selected-p2' : '');
     }
     const lbl = document.getElementById('authSelectedLabel');
-    if (lbl) lbl.textContent = state.learners[pid].name;
-    document.body.dataset.theme = pid;
+    if (lbl) lbl.textContent = state.learners[authSelectedAccount].name;
+    const err = document.getElementById('authErrorMsg');
+    if (err) err.textContent = '';
+    const submitBtn = document.getElementById('authSubmitBtn');
+    if (submitBtn) {
+      submitBtn.className = 'btn auth-submit-btn ' + (authSelectedAccount === 'p2' ? 'btn-p2' : 'btn-primary');
+    }
+    document.body.dataset.theme = authSelectedAccount;
   }
 
   function attemptPinLogin() {
@@ -227,6 +233,13 @@
     }
     state.activeLearner = authSelectedAccount;
     setLoggedInAccount(authSelectedAccount);
+    try {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    } catch (e) { }
+    if (inp) {
+      inp.value = '';
+      inp.blur();
+    }
     const screen = document.getElementById('authScreen');
     if (screen) screen.classList.remove('open');
     ui.reviewIdx = 0;
@@ -996,7 +1009,10 @@
 
   // ==================== HEADER & SIDEBAR SYNC ====================
   function syncChrome() {
-    document.body.dataset.theme = state.activeLearner === 'p2' ? 'p2' : 'p1';
+    const authEl = document.getElementById('authScreen');
+    const authOpen = authEl && authEl.classList.contains('open');
+    const themeTarget = authOpen ? authSelectedAccount : state.activeLearner;
+    document.body.dataset.theme = themeTarget === 'p2' ? 'p2' : 'p1';
     const audit = auditDeduplication();
     const active = getLearner();
     const currentDayData = getDayData(state.currentDay);
@@ -2730,8 +2746,9 @@
 
     // 2-Account PIN Auth & Logout
     document.getElementById('logoutBtn').addEventListener('click', () => {
+      closeMobileSidebar();
       setLoggedInAccount(null);
-      authSelectedAccount = state.activeLearner;
+      authSelectedAccount = state.activeLearner === 'p1' ? 'p2' : 'p1';
       openAuthScreen();
     });
     document.getElementById('authPickP1').addEventListener('click', () => selectAuthAccount('p1'));
